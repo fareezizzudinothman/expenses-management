@@ -5,6 +5,8 @@ import { HelpButton, HelpNote } from '../Help';
 import { Swatches } from '../App';
 import { CURRENCIES, dataChanged } from '../currencies';
 import Users from '../Users';
+import Icon from '../Icon';
+import { confirmBox } from '../Feedback';
 
 export default function Settings() {
   const { t, user, setUser } = useApp();
@@ -94,7 +96,9 @@ export default function Settings() {
               <option key={c}>{c}</option>
             ))}
           </select>
-          <p className="muted small">{user.base_currency_locked ? '🔒 ' + t('base_currency_locked') : t('baseCurrencyHint')}</p>
+          <p className="muted small">
+            {user.base_currency_locked && <Icon n="lock" size={14} />} {t(user.base_currency_locked ? 'base_currency_locked' : 'baseCurrencyHint')}
+          </p>
         </div>
         {app && (
           <div className="card">
@@ -128,10 +132,10 @@ export default function Settings() {
           <p className="muted">{t('importHint')}</p>
           <div className="row">
             <button className="btn" onClick={() => download('/data/export', 'transactions.csv')}>
-              ⬇️ {t('exportCsv')}
+              <Icon n="download" /> {t('exportCsv')}
             </button>
             <button className="btn" onClick={() => file.current.click()}>
-              ⬆️ {t('importCsv')}
+              <Icon n="upload" /> {t('importCsv')}
             </button>
             <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={importCsv} />
           </div>
@@ -149,7 +153,7 @@ export default function Settings() {
             <>
               <p className="muted">{t('backupHint')}</p>
               <button className="btn primary" disabled={busy} onClick={backup}>
-                💾 {t('createBackup')}
+                <Icon n="database" /> {t('createBackup')}
               </button>
               {backups.length === 0 ? (
                 <p className="muted">{t('noBackups')}</p>
@@ -166,15 +170,16 @@ export default function Settings() {
                       {t('download')}
                     </button>
                     <button
-                      className="btn sm danger"
+                      className="btn sm icon-only danger"
+                      aria-label={t('delete')}
                       onClick={async () => {
-                        if (confirm(t('confirmDelete'))) {
+                        if (await confirmBox(b.name)) {
                           await api('/backup/' + b.name, { method: 'DELETE' });
                           loadBackups();
                         }
                       }}
                     >
-                      🗑️
+                      <Icon n="delete" size={16} />
                     </button>
                   </div>
                 ))

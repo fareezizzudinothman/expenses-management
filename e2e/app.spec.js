@@ -19,10 +19,17 @@ const go = async (name) => {
   await page.locator('.sidebar').getByRole('link', { name, exact: false }).click();
   await expect(page).toHaveURL((u) => u.pathname === NAV[name]);
 };
-const shot = (name, p = page) => p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+const shot = async (name, p = page) => {
+  await p.waitForTimeout(1300); // let the animations finish
+  await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+};
 const modal = () => page.locator('.modal');
 const save = async () => {
   await modal().getByRole('button', { name: 'Save' }).click();
+  await expect(modal()).toHaveCount(0);
+};
+const yes = async () => {
+  await modal().getByRole('button', { name: 'Delete' }).click();
   await expect(modal()).toHaveCount(0);
 };
 const row = (text) => page.locator('.tx-card tbody tr', { hasText: text });
@@ -69,7 +76,7 @@ test('first visit: create the admin, then registration is closed', async () => {
 test('language, theme and accent are kept after a reload', async () => {
   await page.getByRole('button', { name: 'BM' }).click();
   await expect(page.locator('.sidebar')).toContainText('Papan pemuka');
-  await page.getByRole('button', { name: '🌙' }).click();
+  await page.getByRole('button', { name: 'Tema' }).click();
   await page.locator('.topbar .sw-purple').click();
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => ['lang', 'mode', 'accent'].forEach((k) => localStorage.removeItem(k))); // so it must come from the server
@@ -78,13 +85,13 @@ test('language, theme and accent are kept after a reload', async () => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'purple');
   await page.getByRole('button', { name: 'EN', exact: true }).click();
-  await page.getByRole('button', { name: '☀️' }).click();
+  await page.getByRole('button', { name: 'Theme' }).click();
   await page.locator('.topbar .sw-blue').click();
 });
 
 test('categories: add, edit, delete', async () => {
   await go('Categories');
-  await page.getByRole('button', { name: '+ Add' }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await modal().getByLabel('Name').fill('Pets (dummy)');
   await save();
   const item = page.locator('.list-item', { hasText: 'Pets (dummy)' });
@@ -92,6 +99,7 @@ test('categories: add, edit, delete', async () => {
   await modal().getByLabel('Name').fill('Cats (dummy)');
   await save();
   await page.locator('.list-item', { hasText: 'Cats (dummy)' }).getByRole('button', { name: 'Delete' }).click();
+  await yes();
   await expect(page.getByText('Cats (dummy)')).toHaveCount(0);
 });
 
@@ -105,14 +113,14 @@ test('base currency can change before there is data', async () => {
 
 test('income, and an expense in a foreign currency with a real exchange rate', async () => {
   await go('Transactions');
-  await page.getByRole('button', { name: '+ Add transaction' }).click();
+  await page.getByRole('button', { name: 'Add transaction' }).click();
   await modal().getByRole('button', { name: 'Income' }).click();
   await modal().getByLabel('Amount').fill('5000');
   await modal().getByLabel('Category').selectOption({ label: '💰 Salary' });
   await modal().getByLabel('Note').fill('Pay (dummy)');
   await save();
   await expect(row('Pay (dummy)')).toContainText('5,000.00');
-  await page.getByRole('button', { name: '+ Add transaction' }).click();
+  await page.getByRole('button', { name: 'Add transaction' }).click();
   await modal().getByLabel('Amount').fill('100');
   await modal().getByLabel('Currency').selectOption('SAR');
   await expect(modal().getByLabel('Exchange rate')).toBeVisible();
@@ -121,7 +129,7 @@ test('income, and an expense in a foreign currency with a real exchange rate', a
   await modal().getByLabel('Note').fill('Umrah gift (dummy)');
   await save();
   await expect(row('Umrah gift')).toContainText('≈');
-  await row('Umrah gift').getByRole('button', { name: '✏️' }).click();
+  await row('Umrah gift').getByRole('button', { name: 'Edit' }).click();
   expect(Number(await modal().getByLabel('Exchange rate').inputValue())).toBeGreaterThan(0.5);
   await modal().getByLabel('Exchange rate').fill('1.2');
   await save();
@@ -129,7 +137,16 @@ test('income, and an expense in a foreign currency with a real exchange rate', a
 });
 
 test('receipt: read, what you typed is kept, view, remove', async () => {
-  await page.getByRole('button', { name: '+ Add transaction' }).click();
+  // while a dialog is still gliding out, its fields must not exist twice
+  await expect(page.locator('.closing')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add transaction' }).click();
+  const twice = await page.evaluate(async () => {
+    document.querySelector('.modal .modal-head button').click();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return { closing: document.querySelectorAll('.closing').length, fields: document.querySelectorAll('.closing [name], .closing input[type=file]').length };
+  });
+  expect(twice).toEqual({ closing: 1, fields: 0 });
+  await page.getByRole('button', { name: 'Add transaction' }).click();
   await modal().getByLabel('Note').fill('My own note (dummy)');
   await page.locator('input[name=receipt-gallery]').setInputFiles(await receiptPhoto(RECEIPT));
   await expect(modal().getByText('Free reader')).toBeVisible({ timeout: 40000 });
@@ -144,21 +161,28 @@ test('receipt: read, what you typed is kept, view, remove', async () => {
   await row('My own note').getByRole('button', { name: 'Receipt' }).click();
   await expect(page.locator('img.receipt-full')).toBeVisible();
   await modal().getByRole('button', { name: 'Close' }).click();
-  await row('My own note').getByRole('button', { name: '✏️' }).click();
+  await row('My own note').getByRole('button', { name: 'Edit' }).click();
   await modal().getByRole('button', { name: 'Remove photo' }).click();
   await save();
   await expect(row('My own note').getByRole('button', { name: 'Receipt' })).toHaveCount(0);
+  // delete asks first: Cancel and Esc keep the row
+  await row('My own note').getByRole('button', { name: 'Delete' }).click();
+  await modal().getByRole('button', { name: 'Cancel' }).click();
+  await row('My own note').getByRole('button', { name: 'Delete' }).click();
+  await page.keyboard.press('Escape');
+  await expect(modal()).toHaveCount(0);
+  await expect(row('My own note')).toHaveCount(1);
 });
 
 test('variable bill: checklist needs an amount, pay, undo', async () => {
-  await page.getByRole('button', { name: '+ Add transaction' }).click();
+  await page.getByRole('button', { name: 'Add transaction' }).click();
   await modal().getByRole('button', { name: 'Variable' }).click();
   await modal().getByLabel('Name').fill('TNB (dummy)');
   await modal().getByLabel('Category').selectOption({ label: '💡 Bills' });
   await save();
   await expect(row('TNB (dummy)')).toContainText('Amount needed');
   // its note can be changed while the amount is still unknown
-  await row('TNB (dummy)').getByRole('button', { name: '✏️' }).click();
+  await row('TNB (dummy)').getByRole('button', { name: 'Edit' }).click();
   await modal().getByLabel('Note').fill('TNB home (dummy)');
   await save();
   await page.locator('.fs-head').click();
@@ -177,7 +201,7 @@ test('variable bill: checklist needs an amount, pay, undo', async () => {
 test('fixed: add, pause, resume, instalment, settle', async () => {
   await go('Fixed');
   const add = async (name, amount, kind, extra = {}) => {
-    await page.getByRole('button', { name: '+ Add' }).click();
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await modal().locator('input[name=name]').fill(name);
     await modal().locator('input[name=amount]').fill(amount);
     await modal().locator('select[name=category]').selectOption({ label: '💡 Bills' });
@@ -232,7 +256,7 @@ test('side panel: count, pay, close, drag', async () => {
 test('budgets', async () => {
   await go('Budgets');
   for (const [c, a] of [['🍔 Food', '100'], ['🛍️ Shopping', '130'], ['💡 Bills', '500']]) {
-    await page.getByRole('button', { name: '+ Add' }).click();
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
     await modal().getByLabel('Category').selectOption({ label: c });
     await modal().getByLabel('Monthly budget').fill(a);
     await save();
@@ -289,13 +313,14 @@ test('settings: locked currency, CSV, backup, users', async () => {
   await expect(dump).toHaveCount(1);
   const [sql] = await Promise.all([page.waitForEvent('download'), dump.getByRole('button', { name: 'Download' }).click()]);
   expect(fs.readFileSync(await sql.path(), 'utf8')).toContain('Umrah gift (dummy)');
-  await page.getByRole('button', { name: '+ Add user' }).click();
+  await page.getByRole('button', { name: 'Add user' }).click();
   await modal().getByLabel('Username').fill('zz_siti');
   await modal().getByLabel('Password').fill('secret1');
   await save();
   await expect(page.locator('[data-testid=users]')).toContainText('zz_siti');
   await shot('settings');
-  await dump.getByRole('button', { name: '🗑️' }).click();
+  await dump.getByRole('button', { name: 'Delete' }).click();
+  await yes();
   await expect(dump).toHaveCount(0);
 });
 
@@ -322,7 +347,7 @@ test('another user sees only their own data; nobody can register', async ({ brow
   await p.goto('/');
   await expect(p.getByText('Ask the admin')).toBeVisible();
   await expect(p.getByLabel('Confirm password')).toHaveCount(0);
-  await p.screenshot({ path: `${SHOTS}/login.png` });
+  await shot('login', p);
   await p.getByLabel('Username').fill('zz_siti');
   await p.getByLabel('Password').fill('wrong!');
   await p.getByRole('button', { name: 'Login' }).click();
@@ -363,6 +388,17 @@ test('phone: bottom bar, camera scan, no sideways scrolling', async ({ browser, 
   await expect(p.locator('.modal').getByLabel('Amount')).toHaveValue('12.50');
   await expect(p.locator('.modal').getByLabel('Note')).toHaveValue('Restoran Sedap');
   await p.locator('.modal').getByRole('button', { name: 'Cancel' }).click();
+  await c.close();
+});
+
+test('reduced motion switches the animation off', async ({ browser, baseURL }) => {
+  const c = await browser.newContext({ baseURL, reducedMotion: 'reduce', storageState: await context.storageState() });
+  const p = await c.newPage();
+  watch(p);
+  await p.goto('/');
+  await expect(p.locator('.kpi .value').nth(1)).toHaveText(/5,000\.00/);
+  const running = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().duration > 1).length);
+  expect(running).toBe(0);
   await c.close();
 });
 

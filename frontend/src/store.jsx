@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { api, getToken, setToken } from './api';
 import { dict } from './i18n';
+import { reducedMotion } from './motion';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -12,7 +14,7 @@ export function AppProvider({ children }) {
   const [mode, setMode] = useState(localStorage.getItem('mode') || 'light');
   const [accent, setAccent] = useState(localStorage.getItem('accent') || 'blue');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = mode;
     document.documentElement.dataset.accent = accent;
     document.documentElement.lang = lang;
@@ -38,9 +40,15 @@ export function AppProvider({ children }) {
 
   const t = (k) => dict[lang][k] || dict.en[k] || k;
   const pref = (patch) => {
-    if (patch.language) setLang(patch.language);
-    if (patch.theme_mode) setMode(patch.theme_mode);
-    if (patch.theme_accent) setAccent(patch.theme_accent);
+    const apply = () => {
+      if (patch.language) setLang(patch.language);
+      if (patch.theme_mode) setMode(patch.theme_mode);
+      if (patch.theme_accent) setAccent(patch.theme_accent);
+    };
+    // Colours fade over to the new theme where the browser can do that.
+    if ((patch.theme_mode || patch.theme_accent) && document.startViewTransition && !reducedMotion())
+      document.startViewTransition(() => flushSync(apply));
+    else apply();
     if (user)
       api('/auth/me', { method: 'PUT', body: patch })
         .then(setUser)

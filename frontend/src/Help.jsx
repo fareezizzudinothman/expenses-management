@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useApp } from './store';
 import { HELP } from './help';
+import Icon from './Icon';
 
 // "How it works" note for a page. Open the first time a page is visited; "Got it" hides it (remembered on
-// this device), and the ℹ️ button in the page title shows it again.
+// this device), and the help button in the page title shows it again.
 const EVENT = 'help-toggle';
 const key = (page) => 'help_' + page;
 const isOpen = (page) => localStorage.getItem(key(page)) !== 'hidden';
@@ -33,7 +34,7 @@ export function HelpButton({ page }) {
       title={t('howItWorks')}
       onClick={() => setOpen(page, !open)}
     >
-      ℹ️
+      <Icon n="help" />
     </button>
   );
 }
@@ -46,7 +47,9 @@ export function HelpNote({ page }) {
   return (
     <aside className="card help-note" aria-label={t('howItWorks')}>
       <div className="help-head">
-        <b>ℹ️ {t('howItWorks')}</b>
+        <b>
+          <Icon n="hint" /> {t('howItWorks')}
+        </b>
         <button type="button" className="btn sm" onClick={() => setOpen(page, false)}>
           {t('gotIt')}
         </button>

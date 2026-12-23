@@ -592,6 +592,8 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 
 ## 11. UI: app shell and layout
 
+> **Look: "Modern wallet".** A large balance card in the accent colour, white rounded cards, line icons, big clear numbers and smooth animation (section 15). In the sketches below, emoji such as 📊 📷 ✏️ 🗑️ ℹ️ 📋 stand for **line icons** (`Icon.jsx`). Real emoji are only used for things the user picks: category icons and avatars.
+
 ### Desktop (wider than 860 px)
 ```
 ┌──────────────┬─────────────────────────────────────────────────────────────┐
@@ -599,7 +601,7 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 │   Tracker    │                    [avatar username] [⬇Install] [EN|BM] 🌙 ●●●●● │
 │              ├─────────────────────────────────────────────────────────────┤
 │ 📊 Dashboard │                                                         ┌──┐│
-│ 💸 Transact. │   CONTENT (max-width 1200px, centred, padding 24px)     │📋││ ← side panel tab
+│ 💸 Transact. │   CONTENT (max-width 1240px, centred, padding 28px)     │📋││ ← side panel tab
 │ 📅 Fixed     │                                                         │ 3││   (draggable, badge)
 │ 🎯 Budgets   │   Page head: H1 + ℹ️ ............ [actions]               └──┘│
 │ 🏷️ Categories│   How-it-works note (dismissable)                            │
@@ -607,7 +609,7 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 │              │                                                              │
 │ 🚪 Logout    │                                                              │
 └──────────────┴─────────────────────────────────────────────────────────────┘
-  sidebar 230px, sticky, full height; active item = accent background, white text
+  sidebar 236px, sticky, full height; an accent marker slides to the active item
 ```
 
 ### Phone (860 px or narrower)
@@ -615,7 +617,7 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 ┌─────────────────────────────────────┐
 │ 💰 Expenses   [av] [⬇] [EN|BM] 🌙   │ ← top bar (no swatches, brand text hidden under 420px)
 ├─────────────────────────────────────┤
-│  CONTENT (padding 14px, 110px bottom) │
+│  CONTENT (padding 16px, 128px bottom) │
 │  single column grids               ┌┐│
 │  table hides Note & Payment cols   │📋 ← tab stays above bottom bar
 │                                    └┘│
@@ -623,7 +625,7 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 │ 📊   💸    📅   ( 📷 )   🎯   🏷️   ⚙️  │ ← fixed bottom bar, safe-area padding
 │ Home History Fixed  Scan Budgets Cat Settings │
 └─────────────────────────────────────┘
-  📷 Scan = raised 58px round accent button, overlaps the bar by 26px, white 4px ring
+  📷 Scan = raised 58px round accent button, overlaps the bar by 30px, 4px ring in the card colour; a soft marker slides to the active tab
 ```
 - Sidebar is hidden; logout moves to Profile.
 - Username text in the top bar is hidden; only the avatar shows.
@@ -632,30 +634,29 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 ### Navigation
 | Route | Sidebar label (EN/BM) | Bottom bar (EN/BM) | Icon |
 |---|---|---|---|
-| `/` | Dashboard / Papan pemuka | Home / Utama | 📊 |
-| `/transactions` | Transactions / Transaksi | History / Rekod | 💸 |
-| `/fixed` | Fixed / Tetap | Fixed / Tetap | 📅 |
-| (camera) | – | Scan / Imbas | 📷 |
-| `/budgets` | Budgets / Bajet | Budgets / Bajet | 🎯 |
-| `/categories` | Categories / Kategori | Categories / Kategori | 🏷️ |
-| `/settings` | Settings / Tetapan | Settings / Tetapan | ⚙️ |
+| `/` | Dashboard / Papan pemuka | Home / Utama | house |
+| `/transactions` | Transactions / Transaksi | History / Rekod | receipt |
+| `/fixed` | Fixed / Tetap | Fixed / Tetap | calendar |
+| (camera) | – | Scan / Imbas | camera |
+| `/budgets` | Budgets / Bajet | Budgets / Bajet | target |
+| `/categories` | Categories / Kategori | Categories / Kategori | tags |
+| `/settings` | Settings / Tetapan | Settings / Tetapan | gear |
 | `/profile` | via avatar in the top bar | via avatar | – |
 | `*` | redirect to `/` | | |
 
 ### Login screen
 ```
-                                  [⬇] [EN|BM] 🌙 ●●●●●   ← same top controls, top right
-        ┌───────────────────────────────┐
-        │        💰 Expenses Tracker      │
-        │            Login               │
-        │ Username [______________]      │
-        │ Password [______________]      │
-        │ (Confirm password – register)  │
-        │ error line                     │
-        │ [        Login (primary)     ] │
-        │ Need an account? Ask the admin │
-        └───────────────────────────────┘
+┌ accent panel ───────────────┐          [EN|BM] 🌙 ●●●●●   ← same top controls
+│ Expenses Tracker            │
+│                             │   Expenses Tracker
+│     (stack of cards)        │   Login
+│                             │   Username [______________]
+│ Know where your money goes. │   Password [______________]
+│ Income, bills and receipts… │   (Confirm password – register)
+└─────────────────────────────┘   [        Login         ]
+                                  Need an account? Ask the admin
 ```
+Phone: the accent panel is a shorter block on top, and the form is under it.
 
 ---
 
@@ -687,9 +688,9 @@ December 2026
 │ line: this month (expense colour) vs last (grey) ││ 🍔 Food   🔔 Near limit │
 │ x ticks 1,5,10,15,20,25,30                       ││ ▓▓▓▓▓▓▓▓░░ RM400/RM500  │
 └──────────────────────────────────────────────────┘└─────────────────────────┘
-┌ Spending by payment method ┐
-│ ranked bars                │
-└────────────────────────────┘
+┌ Spending by payment method (full width) ┐
+│ ranked bars                             │
+└─────────────────────────────────────────┘
 ```
 - Empty state card: "Add your first transaction" + hint.
 - While a new month loads, the old content stays dimmed (`refetching`).
@@ -797,7 +798,7 @@ Two cards:
 ### 12.8 Side panel
 ```
                          ┌──────────────────────────────┐
-     backdrop (click     │ This month at a glance    ✕ │  width 380px (88vw on phone)
+     backdrop (click     │ This month at a glance    ✕ │  width 390px (88vw on phone)
      closes)             │ 💡 hint                      │  slides in from the right
                          │ Upcoming this month View all │
                          │ 🏠 Rent  Overdue 1 Dec −RM900 [Mark paid] │
@@ -818,7 +819,10 @@ Two cards:
 | `AppProvider` / `useApp()` | user, ready, lang, mode, accent, `t(key)`, `pref(patch)`, `login`, `logout`, `fmt(amount, currency)` (Intl currency, `ms-MY` / `en-MY`) |
 | `api(path, {method, body, raw})` | fetch wrapper: JSON, Bearer token, clears the token and reloads on 401, throws `Error(code)` |
 | `download(path, filename)` | authorised blob download |
-| `Modal({title, onClose})` | backdrop + card; click outside closes |
+| `Modal({title, onClose})` | dialog: centred on wide screens, slides up from the bottom on phones; click outside, ✕ or Esc closes |
+| `Icon({n, size})` | every line icon, by meaning (`lucide-react`) |
+| `Feedback`: `toast(text, error)`, `confirmBox(text)` | short message at the bottom; "Are you sure?" dialog before every delete (replaces the browser's own alert/confirm) |
+| `motion.jsx`: `CountUp`, `Seg`, `Skeleton`, `reducedMotion()` | counting numbers, buttons with a sliding marker, loading placeholders, the "reduce motion" check |
 | `TopControls` | Install button, EN/BM segment, theme toggle, swatches |
 | `Swatches` | 5 accent buttons |
 | `Avatar({user, size})` | photo, emoji, or first letter |
@@ -871,32 +875,50 @@ Main terms:
 
 The theme is set with `data-theme` (`light`/`dark`) and `data-accent` on `<html>`.
 
+All values are in `frontend/src/styles.css` (tokens at the top). Main ones:
+
 ```css
 :root {
-  --bg:#f4f6fb; --card:#fff; --text:#0f172a; --muted:#64748b; --border:#e2e8f0;
-  --accent:#2563eb; --accent-soft:#dbeafe; --green:#16a34a; --red:#dc2626;
-  --radius:14px; --shadow:0 1px 3px rgba(15,23,42,.08);
+  --bg:#f2f4f8; --card:#fff; --field:#f6f7fa; --text:#131a2a; --muted:#5d6880; --border:#e3e7ef;
+  --accent; --accent-soft; --on-accent:#fff;   /* text on the accent: white (light), near black (dark) */
+  --hero-a; --hero-b;                          /* gradient of the balance card, logo, scan button, login panel */
+  --green:#15803d; --red:#dc2626; --radius:20px;
   /* charts: fixed, colour-blind safe, NOT tied to accent */
   --chart-income:#257de0; --chart-expense:#f47230; --chart-context:#94a3b8;
   --chart-grid:#e8ecf3; --chart-axis:#c3ccd9; --near:#d99000; --chart-fixed:#a8420e;
 }
 [data-theme=dark] {
-  --bg:#0b1220; --card:#131c2e; --text:#e5e9f2; --muted:#8a97ad; --border:#233049;
-  --accent-soft:#1e2a44; --shadow:none; --green:#4ade80; --red:#f87171;
-  --chart-income:#338ced; --chart-expense:#e76624; --chart-context:#64748b;
-  --chart-grid:#233049; --chart-axis:#3b4a66; --near:#fbb315; --chart-fixed:#f9a66f;
+  --bg:#0b101a; --card:#151c2a; --field:#1b2434; --text:#e8ecf5; --muted:#95a1b8; --border:#263145;
+  --on-accent:#0b101a; --green:#4ade80; --red:#f87171;
 }
 ```
 
-| Accent | Light accent / soft | Dark accent / soft |
-|---|---|---|
-| blue | #2563eb / #dbeafe | #4f8cff / #1b2a4d |
-| green | #16a34a / #dcfce7 | #34d399 / #143327 |
-| purple | #7c3aed / #ede9fe | #a78bfa / #2a2150 |
-| orange | #ea580c / #ffedd5 | #fb923c / #3a2415 |
-| red | #e11d48 / #ffe4e6 | #fb7185 / #3d1a24 |
+| Accent | Light accent / soft | Dark accent / soft | Hero gradient (both) |
+|---|---|---|---|
+| blue | #2563eb / #e4ecfd | #6b9dff / #1b2a4d | #2563eb → #1e3a9e |
+| green | #15803d / #dff5e6 | #34d399 / #143327 | #15803d → #0d4a2a |
+| purple | #7c3aed / #eee8fd | #a78bfa / #2a2150 | #7c3aed → #47209b |
+| orange | #c2410c / #fdebdf | #fb923c / #3a2415 | #c2410c → #7c2d12 |
+| red | #e11d48 / #fde5ea | #fb7185 / #3d1a24 | #dc1c46 → #85122f |
 
-- Font: `system-ui, -apple-system, Segoe UI, Roboto, sans-serif`.
+- Text contrast is at least 4.5:1 in every accent and in both modes. Check it again after changing a colour.
+- Font: Figtree (bundled with the app through `@fontsource-variable/figtree`, no outside requests), then `system-ui`.
+
+### Animation ("smooth")
+| What | How |
+|---|---|
+| Page change | page head and cards rise in, one after another |
+| Balance, income, expense, average | count up to the new value (0.75 s) |
+| Rings, bars, lines, progress bars | draw in |
+| Menu and segmented buttons | the marker slides to the chosen one |
+| Dialogs, side panel, messages | glide in and out |
+| Ticking a bill | the box pops and the tick draws |
+| Deleting a transaction | the row slides away |
+| Theme and accent | colours fade over |
+
+When the device asks for **reduced motion**, all of it is off (CSS, counting numbers and charts).
+
+### Layout
 - Breakpoints: **1100 px** (KPIs 2×2), **860 px** (phone layout; first and last KPI cards full width, the other two side by side), **700 px** (side panel 88vw, checklist 1 column), **420 px** (hide brand text).
 - Building blocks: `.card`, `.btn` (`primary`, `sm`, `danger`), `.seg` (segmented), `.chip`, `.meter` (`ok`/`near`/`over`), `.bar`, `.rank`, `.list-item`, `.grid g2 / g2e / g3`, `.row`, `.muted`, `.pos` (green), `.neg` (red), `.unpaid` (amber badge), `.warn`.
 

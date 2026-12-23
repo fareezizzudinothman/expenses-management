@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useApp } from '../store';
 import { TopControls } from '../App';
+import Icon from '../Icon';
 
 export default function Auth() {
   const { t, login, lang, mode: theme, accent } = useApp();
@@ -38,13 +39,37 @@ export default function Auth() {
 
   return (
     <div className="auth-wrap">
+      <section className="auth-side">
+        <div className="brand">
+          <span className="logo">
+            <Icon n="wallet" />
+          </span>
+          {t('app')}
+        </div>
+        <div className="auth-art" aria-hidden="true">
+          <div className="art-card c3" />
+          <div className="art-card c2" />
+          <div className="art-card c1">
+            <i className="art-chip" />
+            <span>
+              {['🍔', '🚗', '💡', '🛍️'].map((x) => (
+                <b key={x}>{x}</b>
+              ))}
+            </span>
+          </div>
+        </div>
+        <div className="auth-words">
+          <p className="tagline">{t('tagline')}</p>
+          <p>{t('taglineSub')}</p>
+        </div>
+      </section>
       <div className="auth-top">
         <TopControls />
       </div>
-      <form className="card auth" onSubmit={submit}>
-        <h1>💰 {t('app')}</h1>
+      <form className="auth" onSubmit={submit}>
+        <h1>{t('app')}</h1>
         <h2>{t(mode)}</h2>
-        {mode === 'register' && <p className="muted center-text">{t('firstAccount')}</p>}
+        {mode === 'register' && <p className="muted">{t('firstAccount')}</p>}
         <label>
           {t('username')}
           <input value={f.username} onChange={set('username')} autoComplete="username" required />
@@ -69,7 +94,7 @@ export default function Auth() {
         <button className="btn primary" disabled={busy}>
           {t(mode)}
         </button>
-        {mode === 'login' && <p className="muted center-text">{t('askAdmin')}</p>}
+        {mode === 'login' && <p className="muted">{t('askAdmin')}</p>}
       </form>
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from './store';
 import Modal from './Modal';
+import Icon from './Icon';
 import { photoToJpeg, receiptUrl } from './receipt';
 
 export function ReceiptImage({ id, className, onClick }) {
@@ -57,10 +58,10 @@ export function PhotoButtons({ onPhoto, busy }) {
   return (
     <div className="row">
       <button type="button" className="btn" disabled={busy} onClick={() => camera.current.click()}>
-        📷 {t('takePhoto')}
+        <Icon n="camera" /> {t('takePhoto')}
       </button>
       <button type="button" className="btn" disabled={busy} onClick={() => gallery.current.click()}>
-        🖼️ {t('fromGallery')}
+        <Icon n="image" /> {t('fromGallery')}
       </button>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
       <input ref={gallery} name="receipt-gallery" type="file" accept="image/*" hidden onChange={pick} />

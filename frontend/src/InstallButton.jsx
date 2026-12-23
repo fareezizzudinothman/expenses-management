@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from './store';
 import Modal from './Modal';
+import Icon from './Icon';
 import { subscribe, canPrompt, isInstalled, isIos, isMobile, prompt } from './install';
 
 // Shown on phones only, until the app is installed.
@@ -20,7 +21,7 @@ export default function InstallButton() {
   return (
     <>
       <button className="btn primary install-btn" onClick={click}>
-        ⬇ {t('install')}
+        <Icon n="download" size={16} /> {t('install')}
       </button>
       {help && (
         <Modal title={t('installTitle')} onClose={() => setHelp(false)}>

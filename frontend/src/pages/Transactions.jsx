@@ -8,12 +8,16 @@ import { ReceiptImage, ReceiptViewer, PhotoButtons } from '../Receipt';
 import { CURRENCIES, PAYMENTS, monthNow, today, shiftMonth, DATA_CHANGED, dataChanged } from '../currencies';
 import FixedStatus from '../FixedStatus';
 import PayControl from '../PayControl';
+import Icon from '../Icon';
+import { Seg, Skeleton } from '../motion';
+import { confirmBox, toast } from '../Feedback';
 
 const MAX_PHOTOS = 5;
 
 export default function Transactions() {
   const { t, user, fmt, lang } = useApp();
-  const [rows, setRows] = useState([]);
+  const [rows, setRows] = useState(null);
+  const [leaving, setLeaving] = useState(null); // row that is being deleted
   const [cats, setCats] = useState([]);
   const [f, setF] = useState({ month: monthNow(), type: '', category_id: '', q: '' });
   const { state, key: navKey, pathname } = useLocation();
@@ -71,6 +75,7 @@ export default function Transactions() {
     try {
       await api(edit.id ? `/transactions/${edit.id}` : '/transactions', { method: edit.id ? 'PUT' : 'POST', body: edit });
       setEdit(null);
+      toast(t('saved'));
       dataChanged();
     } catch (x) {
       setErr(x.message);
@@ -94,6 +99,7 @@ export default function Transactions() {
         },
       });
       setEdit(null);
+      toast(t('saved'));
       dataChanged();
     } catch (x) {
       setErr(x.message);
@@ -162,9 +168,14 @@ export default function Transactions() {
   }
   const dropPhoto = (id) => setEdit((e) => ({ ...e, receipt_ids: e.receipt_ids.filter((x) => x !== id) }));
   async function del(r) {
-    if (!confirm(t('confirmDelete'))) return;
-    await api(`/transactions/${r.id}`, { method: 'DELETE' });
-    dataChanged();
+    if (!(await confirmBox(`${r.note || r.category_name} · ${fmt(r.amount, r.currency.trim())}`))) return;
+    try {
+      await api(`/transactions/${r.id}`, { method: 'DELETE' });
+      setLeaving(r.id);
+      setTimeout(dataChanged, 220);
+    } catch (x) {
+      toast(t(x.message), true);
+    }
   }
   const open = (r) => {
     setErr('');
@@ -183,7 +194,7 @@ export default function Transactions() {
         : blank(),
     );
   };
-  const sum = (ty) => rows.filter((r) => r.paid && r.type === ty).reduce((s, r) => s + Number(r.amount_base), 0);
+  const sum = (ty) => (rows || []).filter((r) => r.paid && r.type === ty).reduce((s, r) => s + Number(r.amount_base), 0);
   const typeCats = edit ? cats.filter((c) => c.type === edit.type) : [];
   const monthName = (d) => new Date(d.slice(0, 7) + '-01T00:00').toLocaleDateString(lang === 'ms' ? 'ms-MY' : 'en-MY', { month: 'long' });
   // "For January · Paid with February salary", so late payments show which money was used.
@@ -209,11 +220,11 @@ export default function Transactions() {
         </h1>
         <div className="spacer" />
         <button className="btn primary" onClick={() => open()}>
-          + {t('addTx')}
+          <Icon n="add" /> {t('addTx')}
         </button>
       </div>
       <HelpNote page="transactions" />
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card filters">
         <div className="row">
           <div className="month-nav">
             <button
@@ -222,7 +233,7 @@ export default function Transactions() {
               aria-label={t('prevMonth')}
               onClick={() => setF({ ...f, month: shiftMonth(f.month || monthNow(), -1) })}
             >
-              ‹
+              <Icon n="prev" />
             </button>
             <input type="month" aria-label={t('month')} value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} />
             <button
@@ -231,7 +242,7 @@ export default function Transactions() {
               aria-label={t('nextMonth')}
               onClick={() => setF({ ...f, month: shiftMonth(f.month || monthNow(), 1) })}
             >
-              ›
+              <Icon n="next" />
             </button>
           </div>
           <select style={{ width: 140 }} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, category_id: '' })}>
@@ -253,14 +264,21 @@ export default function Transactions() {
           </select>
           <input style={{ width: 180 }} placeholder={t('search')} value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
           <div className="spacer" />
-          <span className="pos">+{fmt(sum('income'))}</span>
-          <span className="neg">−{fmt(sum('expense'))}</span>
+          <span className="sums">
+            <span className="pos">+{fmt(sum('income'))}</span>
+            <span className="neg">−{fmt(sum('expense'))}</span>
+          </span>
         </div>
       </div>
       <FixedStatus month={f.month || monthNow()} />
       <div className="card tx-card">
-        {rows.length === 0 ? (
-          <p className="muted">{t('none')}</p>
+        {!rows ? (
+          <Skeleton cards={3} className="" />
+        ) : rows.length === 0 ? (
+          <p className="muted none">
+            <Icon n="receipt" size={30} />
+            {t('none')}
+          </p>
         ) : (
           <table>
             <thead>
@@ -275,26 +293,30 @@ export default function Transactions() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className={leaving === r.id ? 'leaving' : ''}>
                   <td className="date">{r.tx_date.slice(0, 10)}</td>
-                  <td>
-                    <span className="chip" style={{ background: r.category_color + '28' }}>
-                      {r.category_icon} {r.category_name}
+                  <td className="tx-main">
+                    <span className="cat-icon" style={{ '--tint': r.category_color }}>
+                      {r.category_icon}
                     </span>
-                    {r.receipt_ids?.length > 0 && (
-                      <button className="receipt-btn" aria-label={t('receipt')} onClick={() => setView({ ids: r.receipt_ids, start: 0 })}>
-                        🧾{r.receipt_ids.length > 1 && <sub>{r.receipt_ids.length}</sub>}
-                      </button>
-                    )}
-                    {r.recurring_id ? (
-                      <div className="muted small">
-                        <span className="show-m">{r.note} </span>
-                        {remark(r)}
-                      </div>
-                    ) : (
-                      r.note && <div className="muted small show-m">{r.note}</div>
-                    )}
-                    {!r.paid && <div className="unpaid">{t(r.type === 'income' ? 'notReceived' : 'notPaid')}</div>}
+                    <div className="tx-what">
+                      <b>{r.category_name}</b>
+                      {r.receipt_ids?.length > 0 && (
+                        <button className="receipt-btn" aria-label={t('receipt')} onClick={() => setView({ ids: r.receipt_ids, start: 0 })}>
+                          <Icon n="receipt" size={15} />
+                          {r.receipt_ids.length > 1 && <sub>{r.receipt_ids.length}</sub>}
+                        </button>
+                      )}
+                      {r.recurring_id ? (
+                        <div className="muted small">
+                          <span className="show-m">{r.note} </span>
+                          {remark(r)}
+                        </div>
+                      ) : (
+                        r.note && <div className="muted small show-m">{r.note}</div>
+                      )}
+                      {!r.paid && <div className="unpaid">{t(r.type === 'income' ? 'notReceived' : 'notPaid')}</div>}
+                    </div>
                   </td>
                   <td className="hide-m">{r.note}</td>
                   <td className="hide-m">{t(r.payment_method)}</td>
@@ -319,11 +341,11 @@ export default function Transactions() {
                         <PayControl key={r.id + ':' + r.amount} row={r} compact />{' '}
                       </>
                     )}
-                    <button className="btn sm" onClick={() => open(r)}>
-                      ✏️
+                    <button className="btn sm icon-only" aria-label={t('edit')} title={t('edit')} onClick={() => open(r)}>
+                      <Icon n="edit" size={16} />
                     </button>{' '}
-                    <button className="btn sm danger" onClick={() => del(r)}>
-                      🗑️
+                    <button className="btn sm icon-only danger" aria-label={t('delete')} title={t('delete')} onClick={() => del(r)}>
+                      <Icon n="delete" size={16} />
                     </button>
                   </td>
                 </tr>
@@ -344,7 +366,7 @@ export default function Transactions() {
                         <ReceiptImage id={id} className="receipt-thumb" onClick={() => setView({ ids: edit.receipt_ids, start: i })} />
                         {!scan?.busy && (
                           <button type="button" className="receipt-x" aria-label={t('removeReceipt')} onClick={() => dropPhoto(id)}>
-                            ✕
+                            <Icon n="close" size={13} />
                           </button>
                         )}
                         {edit.receipt_ids.length > 1 && <span className="receipt-no">{i + 1}</span>}
@@ -365,7 +387,10 @@ export default function Transactions() {
                     )}
                   </div>
                   {scan?.busy ? (
-                    <div className="scanning">⏳ {t(edit.id ? 'uploading' : 'reading')}</div>
+                    <div className="scanning">
+                      <i className="scan-line" />
+                      {t(edit.id ? 'uploading' : 'reading')}
+                    </div>
                   ) : (
                     edit.receipt_ids.length < MAX_PHOTOS && <PhotoButtons onPhoto={(img) => onPhoto(img)} />
                   )}
@@ -380,20 +405,21 @@ export default function Transactions() {
                 {scan.warn && (
                   <span className="warn">
                     <br />
-                    ⚠️ {t(scan.warn)}
+                    <Icon n="warn" size={14} /> {t(scan.warn)}
                   </span>
                 )}
               </p>
             )}
-            <div className="seg" style={{ marginBottom: 12 }}>
-              {(edit.id ? ['expense', 'income'] : ['expense', 'variable', 'income']).map((k) => (
-                <button type="button" key={k} className={tab === k ? 'on' : ''} style={{ flex: 1 }} onClick={() => setTab(k)}>
-                  {t(k === 'variable' ? 'variableTab' : k)}
-                </button>
-              ))}
-            </div>
+            <Seg
+              wide
+              value={tab}
+              onChange={setTab}
+              options={(edit.id ? ['expense', 'income'] : ['expense', 'variable', 'income']).map((k) => [k, t(k === 'variable' ? 'variableTab' : k)])}
+            />
             {!edit.variable && !edit.id && (
-              <p className="muted small tab-hint">💡 {t(edit.type === 'income' ? 'incomeTabHint' : 'expenseTabHint')}</p>
+              <p className="muted small tab-hint">
+                <Icon n="hint" size={15} /> {t(edit.type === 'income' ? 'incomeTabHint' : 'expenseTabHint')}
+              </p>
             )}
             {edit.variable ? (
               <VariableFields edit={edit} setEdit={setEdit} cats={cats} t={t} />
@@ -476,7 +502,7 @@ export default function Transactions() {
               </>
             )}
             {err && <div className="error">{t(err)}</div>}
-            <div className="row">
+            <div className="row modal-actions">
               <button className="btn primary" disabled={scan?.busy}>
                 {t('save')}
               </button>
@@ -497,7 +523,9 @@ function VariableFields({ edit, setEdit, cats, t }) {
   const set = (p) => setEdit({ ...edit, ...p });
   return (
     <>
-      <p className="muted small variable-hint">💡 {t('variableHint')}</p>
+      <p className="muted small variable-hint">
+        <Icon n="hint" size={15} /> {t('variableHint')}
+      </p>
       <label>
         {t('name')}
         <input

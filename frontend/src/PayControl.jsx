@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from './api';
 import { useApp } from './store';
 import { dataChanged } from './currencies';
+import { toast } from './Feedback';
 
 // "Mark paid" for an unpaid entry. A variable expense (amount changes each month) shows an amount box,
 // which must be filled in before it can be marked paid.
@@ -23,6 +24,7 @@ export default function PayControl({ row, inputRef, compact }) {
     setBusy(true);
     try {
       await api(`/transactions/${row.id}/pay`, { method: 'PUT', body: needs ? { amount } : {} });
+      toast(`${row.note} · ${t(row.type === 'income' ? 'received' : 'paid')}`);
       dataChanged();
     } catch (x) {
       setErr(x.message);

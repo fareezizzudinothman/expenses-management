@@ -3,6 +3,8 @@ import { api } from './api';
 import { useApp } from './store';
 import { dataChanged } from './currencies';
 import PayControl from './PayControl';
+import Icon from './Icon';
+import { toast } from './Feedback';
 
 // Checklist under the History filters for the chosen month: fixed and variable expenses, not paid and paid.
 // Click a not-paid item to tick it paid (a variable one needs its amount first); click a paid one to undo.
@@ -41,19 +43,30 @@ export default function FixedStatus({ month }) {
   return (
     <section className="card fixed-status">
       <button type="button" className="fs-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <h3>📅 {t('fixedVarThisMonth')}</h3>
+        <span className="kpi-icon">
+          <Icon n="calendar" />
+        </span>
+        <h3>{t('fixedVarThisMonth')}</h3>
         <span className="fs-sum">
           <span className="pos">
-            ✓ {paid.length} · {fmt(sum(paid))}
+            <Icon n="check" size={15} /> {paid.length} · {fmt(sum(paid))}
           </span>
-          <span className={unpaid.length ? 'unpaid' : 'muted'}>⏳ {unpaid.length}</span>
+          <span className={unpaid.length ? 'unpaid' : 'muted'}>
+            <Icon n="clock" size={13} /> {unpaid.length}
+          </span>
         </span>
-        <span className="fs-caret">{open ? '▲' : '▼'}</span>
+        <span className={'fs-caret' + (open ? ' up' : '')}>
+          <Icon n="down" />
+        </span>
       </button>
       <div className="meter ok" title={`${share}%`}>
         <div style={{ width: share + '%' }} />
       </div>
-      {open && <p className="muted small fs-hint">💡 {t('checklistHint')}</p>}
+      {open && (
+        <p className="muted small fs-hint">
+          <Icon n="hint" size={15} /> {t('checklistHint')}
+        </p>
+      )}
       {open && (
         <div className="fs-cols">
           <div>
@@ -130,7 +143,7 @@ function Item({ r, day, monthName, fmt, t }) {
       await api(`/transactions/${r.id}/${r.paid ? 'unpay' : 'pay'}`, { method: 'PUT', body: {} });
       dataChanged();
     } catch (x) {
-      alert(t(x.message));
+      toast(t(x.message), true);
     } finally {
       setBusy(false);
     }
@@ -146,8 +159,10 @@ function Item({ r, day, monthName, fmt, t }) {
         aria-pressed={r.paid}
         title={t(r.paid ? 'fs_undo' : r.variable ? 'fs_enterAmount' : 'markPaid')}
       >
-        <span className="fs-box">{r.paid ? '✓' : ''}</span>
-        <span className="cat-icon">{r.category_icon}</span>
+        <span className="fs-box">{r.paid && <Icon n="check" size={14} />}</span>
+        <span className="cat-icon" style={{ '--tint': r.category_color }}>
+          {r.category_icon}
+        </span>
         <span className="grow">
           <b>{r.note}</b>
           <span className="muted small">

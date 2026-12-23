@@ -3,12 +3,16 @@ import { api } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
 import Modal from '../Modal';
+import Icon from '../Icon';
+import { CountUp, Skeleton } from '../motion';
+import { confirmBox, toast } from '../Feedback';
 import { monthNow, DATA_CHANGED } from '../currencies';
 
 export default function Budgets() {
   const { t, fmt } = useApp();
   const [month, setMonth] = useState(monthNow());
-  const [rows, setRows] = useState([]);
+  const [data, setRows] = useState(null);
+  const rows = data || [];
   const [cats, setCats] = useState([]);
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
@@ -27,13 +31,14 @@ export default function Budgets() {
     try {
       await api('/budgets', { method: 'PUT', body: edit });
       setEdit(null);
+      toast(t('saved'));
       load();
     } catch (x) {
       setErr(x.message);
     }
   }
   async function del(b) {
-    if (confirm(t('confirmDelete'))) {
+    if (await confirmBox(`${b.icon} ${b.name} · ${fmt(b.amount)}`)) {
       await api(`/budgets/${b.id}`, { method: 'DELETE' });
       load();
     }
@@ -57,18 +62,21 @@ export default function Budgets() {
             setEdit({ category_id: '', amount: '' });
           }}
         >
-          + {t('add')}
+          <Icon n="add" /> {t('add')}
         </button>
       </div>
       <HelpNote page="budgets" />
       <p className="muted">{t('budgetNote')}</p>
       {rows.length > 0 && (
-        <div className="card stat" style={{ marginBottom: 16 }}>
+        <div className="card stat hero">
           <div className="label">
             {t('total')}: {t('spent')} / {t('budget')}
           </div>
           <div className="value">
-            {fmt(totalS)} / {fmt(totalB)}
+            <CountUp value={totalS} format={fmt} /> <small>/ {fmt(totalB)}</small>
+          </div>
+          <div className="hero-bar">
+            <div style={{ width: `${Math.min(100, (totalS / totalB) * 100)}%` }} />
           </div>
         </div>
       )}
@@ -79,25 +87,27 @@ export default function Budgets() {
           return (
             <div className="card" key={b.id}>
               <div className="row">
-                <span className="dot" style={{ background: b.color }} />
-                <b>
-                  {b.icon} {b.name}
-                </b>
+                <span className="cat-icon" style={{ '--tint': b.color }}>
+                  {b.icon}
+                </span>
+                <b>{b.name}</b>
                 <div className="spacer" />
                 <button
-                  className="btn sm"
+                  className="btn sm icon-only"
+                  aria-label={t('edit')}
+                  title={t('edit')}
                   onClick={() => {
                     setErr('');
                     setEdit({ category_id: b.category_id, amount: b.amount });
                   }}
                 >
-                  ✏️
+                  <Icon n="edit" size={16} />
                 </button>
-                <button className="btn sm danger" onClick={() => del(b)}>
-                  🗑️
+                <button className="btn sm icon-only danger" aria-label={t('delete')} title={t('delete')} onClick={() => del(b)}>
+                  <Icon n="delete" size={16} />
                 </button>
               </div>
-              <div className={'bar ' + (over ? 'over' : '')} style={{ margin: '12px 0 8px' }}>
+              <div className={'bar ' + (over ? 'over' : pct >= 80 ? 'near' : '')} style={{ margin: '12px 0 8px' }}>
                 <div style={{ width: pct + '%' }} />
               </div>
               <div className="row">
@@ -113,9 +123,13 @@ export default function Budgets() {
           );
         })}
       </div>
-      {rows.length === 0 && (
+      {!data && <Skeleton />}
+      {data && rows.length === 0 && (
         <div className="card">
-          <p className="muted">{t('none')}</p>
+          <p className="muted none">
+            <Icon n="budgets" size={30} />
+            {t('none')}
+          </p>
         </div>
       )}
       {edit && (

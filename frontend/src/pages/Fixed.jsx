@@ -4,6 +4,9 @@ import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
 import Modal from '../Modal';
 import Installment from '../Installment';
+import Icon from '../Icon';
+import { Seg, Skeleton } from '../motion';
+import { confirmBox, toast } from '../Feedback';
 import { CURRENCIES, PAYMENTS, DATA_CHANGED, dataChanged } from '../currencies';
 
 export default function Fixed() {
@@ -57,6 +60,7 @@ export default function Fixed() {
         body: { ...edit, variable: !!edit.variable && edit.type === 'expense', total_payments: edit.installment ? edit.total_payments : null },
       });
       setEdit(null);
+      toast(t('saved'));
       dataChanged();
     } catch (x) {
       setErr(x.message);
@@ -67,6 +71,7 @@ export default function Fixed() {
     setErr('');
     try {
       await api(`/recurring/${settle.item.id}/settle`, { method: 'POST', body: { amount: settle.amount } });
+      toast(`${settle.item.name} · ${t('completed')}`);
       setSettle(null);
       dataChanged();
     } catch (x) {
@@ -80,13 +85,13 @@ export default function Fixed() {
       await fn();
       dataChanged();
     } catch (x) {
-      alert(t(x.message));
+      toast(t(x.message), true);
     }
   }
   const toggle = (r) => act(() => api(`/recurring/${r.id}/active`, { method: 'PUT', body: { active: !r.active } }));
-  const del = (r) => confirm(t('deleteFixed')) && act(() => api(`/recurring/${r.id}`, { method: 'DELETE' }));
+  const del = async (r) => (await confirmBox(`${r.name}: ${t('deleteFixed')}`)) && act(() => api(`/recurring/${r.id}`, { method: 'DELETE' }));
 
-  if (!list) return null;
+  if (!list) return <Skeleton />;
   const groups = [
     ['fixedIncome', list.filter((r) => r.type === 'income' && !done(r))],
     ['fixedExpense', list.filter((r) => r.type === 'expense' && !r.total_payments && !r.variable)],
@@ -103,19 +108,23 @@ export default function Fixed() {
         </h1>
         <div className="spacer" />
         <button className="btn primary" onClick={() => open()}>
-          + {t('add')}
+          <Icon n="add" /> {t('add')}
         </button>
       </div>
       <HelpNote page="fixed" />
       <div className="grid g2e">
         {groups.map(([title, items]) => (
           <section className="card" key={title}>
-            <h3>{t(title)}</h3>
+            <h3>
+              {t(title)} {items.length > 0 && <span className="count">{items.length}</span>}
+            </h3>
             {items.length === 0 && <p className="muted">{t('none')}</p>}
             {items.map((r) => (
               <div className={'fixed-item ' + (r.active ? '' : 'is-paused')} key={r.id}>
                 <div className="row nowrap">
-                  <span className="cat-icon">{r.category_icon}</span>
+                  <span className="cat-icon" style={{ '--tint': r.category_color }}>
+                    {r.category_icon}
+                  </span>
                   <div className="grow">
                     <b>{r.name}</b>
                     <div className="muted small">
@@ -137,7 +146,11 @@ export default function Fixed() {
                     )}
                   </div>
                 </div>
-                {r.needs_rate && <p className="warn small">⚠️ {t('needsRate')}</p>}
+                {r.needs_rate && (
+                  <p className="warn small">
+                    <Icon n="warn" size={14} /> {t('needsRate')}
+                  </p>
+                )}
                 {r.total_payments && <Installment p={r} showName={false} />}
                 <div className="row">
                   <button className="btn sm" onClick={() => open(r)}>
@@ -201,19 +214,12 @@ export default function Fixed() {
       {edit && (
         <Modal onClose={() => setEdit(null)} title={t(edit.id ? 'edit' : 'add')}>
           <form onSubmit={save}>
-            <div className="seg" style={{ marginBottom: 12 }}>
-              {['expense', 'income'].map((ty) => (
-                <button
-                  type="button"
-                  key={ty}
-                  className={edit.type === ty ? 'on' : ''}
-                  style={{ flex: 1 }}
-                  onClick={() => set({ type: ty, category_id: '', ...(ty === 'income' && { variable: false }) })}
-                >
-                  {t(ty)}
-                </button>
-              ))}
-            </div>
+            <Seg
+              wide
+              value={edit.type}
+              onChange={(ty) => set({ type: ty, category_id: '', ...(ty === 'income' && { variable: false }) })}
+              options={['expense', 'income'].map((ty) => [ty, t(ty)])}
+            />
             <label>
               {t('name')}
               <input
@@ -228,7 +234,7 @@ export default function Fixed() {
             <div className="row nowrap">
               {edit.variable ? (
                 <p className="muted small" style={{ flex: 2, alignSelf: 'center' }}>
-                  💡 {t('variableHint')}
+                  <Icon n="hint" size={15} /> {t('variableHint')}
                 </p>
               ) : (
                 <label style={{ flex: 2 }}>

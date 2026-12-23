@@ -4,15 +4,15 @@ export const HELP = {
     dashboard: [
       'Shows the month you pick with ‹ ›. Only items marked paid count in the totals and charts.',
       'Rings: how much of your income you spent, your top categories, and fixed bills vs everyday spending.',
-      'The 📋 tab on the right edge (every page) shows bills due this month, instalments and recent transactions. Drag it up or down.',
-      'To add spending, go to History (+ Add transaction) or, on a phone, tap 📷 Scan to photograph a receipt.',
+      'The clipboard tab on the right edge (every page) shows bills due this month, instalments and recent transactions. Drag it up or down.',
+      'To add spending, go to History (+ Add transaction) or, on a phone, tap Scan to photograph a receipt.',
     ],
     transactions: [
       '+ Add transaction: Expense (money spent once), Variable (a monthly bill whose amount changes) or Income.',
-      'On an expense, 📷 Take photo / 🖼️ Gallery reads a receipt and fills in amount, date, shop and category. Check before saving. Long receipt: add up to 5 photos.',
+      'On an expense, Take photo / Gallery reads a receipt and fills in amount, date, shop and category. Check before saving. Long receipt: add up to 5 photos.',
       'Fixed & variable checklist: tick a bill to mark it paid, tick it again to undo. Variable bills need the amount typed in first.',
       'Bills appear on the 1st of each month as "not paid yet". They count only after you mark them paid, in the month you pay (e.g. "For January · Paid with February salary").',
-      '🧾 opens the receipt photos of a transaction. ✏️ edits, 🗑️ deletes.',
+      'The receipt icon opens the photos of a transaction. The pencil edits it, the bin deletes it.',
     ],
     fixed: [
       'Things that repeat every month: salary, bills, subscriptions, instalments.',
@@ -23,7 +23,7 @@ export const HELP = {
     ],
     budgets: [
       'Set a monthly spending limit per category. It applies to every month.',
-      'Only paid spending counts. 🔔 shows at 80% of the limit, ⚠️ when you go over.',
+      'Only paid spending counts. A bell shows at 80% of the limit, a warning when you go over.',
       'Budgets also appear on Home under "Budget status".',
     ],
     categories: [
@@ -48,15 +48,15 @@ export const HELP = {
     dashboard: [
       'Memaparkan bulan yang dipilih dengan ‹ ›. Hanya item yang ditanda dibayar dikira dalam jumlah dan carta.',
       'Bulatan: berapa banyak pendapatan dibelanjakan, kategori utama, dan bil tetap berbanding belanja harian.',
-      'Tab 📋 di tepi kanan (setiap halaman) memaparkan bil bulan ini, ansuran dan transaksi terkini. Seret ke atas atau bawah.',
-      'Untuk tambah perbelanjaan, pergi ke Rekod (+ Tambah transaksi) atau, di telefon, ketik 📷 Imbas untuk ambil gambar resit.',
+      'Tab papan klip di tepi kanan (setiap halaman) memaparkan bil bulan ini, ansuran dan transaksi terkini. Seret ke atas atau bawah.',
+      'Untuk tambah perbelanjaan, pergi ke Rekod (+ Tambah transaksi) atau, di telefon, ketik Imbas untuk ambil gambar resit.',
     ],
     transactions: [
       '+ Tambah transaksi: Perbelanjaan (sekali bayar), Berubah (bil bulanan yang amaunnya berubah) atau Pendapatan.',
-      'Untuk perbelanjaan, 📷 Ambil gambar / 🖼️ Galeri membaca resit dan mengisi amaun, tarikh, kedai dan kategori. Semak sebelum simpan. Resit panjang: tambah sehingga 5 gambar.',
+      'Untuk perbelanjaan, Ambil gambar / Galeri membaca resit dan mengisi amaun, tarikh, kedai dan kategori. Semak sebelum simpan. Resit panjang: tambah sehingga 5 gambar.',
       'Senarai semak tetap & berubah: tanda bil untuk dibayar, tanda sekali lagi untuk batal. Bil berubah perlu ditaip amaunnya dahulu.',
       'Bil muncul pada 1 haribulan sebagai "belum dibayar". Ia dikira hanya selepas ditanda dibayar, dalam bulan anda bayar (cth. "Untuk Januari · Dibayar guna gaji Februari").',
-      '🧾 membuka gambar resit. ✏️ edit, 🗑️ padam.',
+      'Ikon resit membuka gambar resit. Pensel untuk edit, tong untuk padam.',
     ],
     fixed: [
       'Perkara yang berulang setiap bulan: gaji, bil, langganan, ansuran.',
@@ -67,7 +67,7 @@ export const HELP = {
     ],
     budgets: [
       'Tetapkan had belanja bulanan bagi setiap kategori. Ia digunakan untuk setiap bulan.',
-      'Hanya belanja yang dibayar dikira. 🔔 muncul pada 80% had, ⚠️ apabila melebihi.',
+      'Hanya belanja yang dibayar dikira. Loceng muncul pada 80% had, amaran apabila melebihi.',
       'Bajet juga dipaparkan di Utama di bawah "Status bajet".',
     ],
     categories: [

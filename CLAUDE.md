@@ -17,6 +17,7 @@ Requirements: `references.md`.
 - SQL patches go in `database/script/`; backup dumps go in `database/migration/`.
 - Database schema changes are managed manually through SQL patches. The application does not perform automatic database migrations or restores. Never add code that runs DDL, migrations or restores at startup or deploy. A feature needing a DB change must provide `database/script/NNN_name.sql`, a rollback `NNN_name.rollback.sql` where possible, and an explanation of the impact; the user runs it manually.
 - Tables live in the Postgres schema named by `POSTGRES_SCHEMA` (default `expenses_01`), not `public`. The pool sets `search_path`, so SQL uses plain table names; never write `public.` in queries or patches.
+- Look: "Modern wallet" with smooth animation (`.claude/skills/wallet-design/SKILL.md`). Icons come from `Icon.jsx`, never emoji (emoji only for categories and avatars); use `toast` / `confirmBox`, never `alert` / `confirm`; all animation must stop with "reduce motion".
 - Multi-currency: each transaction stores its own currency.
 - Auth: username + password only (no Google, no email). Only the first account can register (admin); the admin adds the rest.
 - Dummy/test data must contain "(dummy)" in its name/note (test users start with `zz_`), so `database/script/migration/export_clean.sh` can leave it out when moving to production.

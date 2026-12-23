@@ -67,7 +67,6 @@ export const dict = {
     imported: 'Imported',
     rows: 'rows',
     saved: 'Saved',
-    confirmDelete: 'Delete this item?',
     cash: 'Cash',
     card: 'Card',
     debit_card: 'Debit card',
@@ -112,6 +111,10 @@ export const dict = {
     skippedRows: '{n} duplicates skipped',
     bad_csv: 'This is not a CSV file with the columns date, type, category and amount',
     backup_failed: 'The backup could not be created. Check the server log.',
+    areYouSure: 'Are you sure?',
+    closeDialog: 'Dismiss',
+    tagline: 'Know where your money goes.',
+    taglineSub: 'Income, bills and receipts in one place, in any currency.',
     mismatch: 'Passwords do not match',
     data: 'Data',
     adminOnly: 'Admin only',
@@ -279,7 +282,7 @@ export const dict = {
     checklistHint:
       'Tick a bill to mark it paid; tick a paid one to undo. Variable bills need the amount first. New bills appear on the 1st of each month.',
     panelHint:
-      'Bills due this month (they leave once paid), running instalments and your latest transactions. Drag the 📋 tab up or down to move it.',
+      'Bills due this month (they leave once paid), running instalments and your latest transactions. Drag the clipboard tab up or down to move it.',
   },
   ms: {
     app: 'Penjejak Perbelanjaan',
@@ -349,7 +352,6 @@ export const dict = {
     imported: 'Diimport',
     rows: 'baris',
     saved: 'Disimpan',
-    confirmDelete: 'Padam item ini?',
     cash: 'Tunai',
     card: 'Kad',
     debit_card: 'Kad debit',
@@ -395,6 +397,10 @@ export const dict = {
     skippedRows: '{n} pendua dilangkau',
     bad_csv: 'Ini bukan fail CSV dengan lajur date, type, category dan amount',
     backup_failed: 'Sandaran gagal dicipta. Semak log pelayan.',
+    areYouSure: 'Anda pasti?',
+    closeDialog: 'Tutup dialog',
+    tagline: 'Tahu ke mana wang anda pergi.',
+    taglineSub: 'Pendapatan, bil dan resit di satu tempat, dalam apa-apa mata wang.',
     mismatch: 'Kata laluan tidak sepadan',
     data: 'Data',
     adminOnly: 'Admin sahaja',
@@ -563,6 +569,6 @@ export const dict = {
     checklistHint:
       'Tanda bil untuk dibayar; tanda yang sudah dibayar untuk batal. Bil berubah perlu amaun dahulu. Bil baharu muncul pada 1 haribulan.',
     panelHint:
-      'Bil bulan ini (hilang selepas dibayar), ansuran yang berjalan dan transaksi terkini. Seret tab 📋 ke atas atau bawah untuk mengalihnya.',
+      'Bil bulan ini (hilang selepas dibayar), ansuran yang berjalan dan transaksi terkini. Seret tab papan klip ke atas atau bawah untuk mengalihnya.',
   },
 };

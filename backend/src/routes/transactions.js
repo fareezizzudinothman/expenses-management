@@ -84,7 +84,7 @@ router.get('/fixed-status', async (req, res) => {
   const { month = thisMonth() } = parse(z.object({ month: v.empty(v.month) }), req.query);
   const { rows } = await pool.query(
     `SELECT t.id, t.note, t.amount::float AS amount, t.currency, t.amount_base::float AS amount_base, t.paid, t.tx_date, t.recurring_month,
-       r.variable, c.icon AS category_icon,
+       r.variable, c.icon AS category_icon, c.color AS category_color,
        CASE WHEN t.recurring_month=$2 THEN (CASE WHEN r.variable THEN 'variable' ELSE 'fixed' END)
             WHEN NOT t.paid THEN 'earlier_unpaid' ELSE 'earlier_paid' END AS grp
      FROM transactions t JOIN categories c ON c.id=t.category_id JOIN recurring r ON r.id=t.recurring_id

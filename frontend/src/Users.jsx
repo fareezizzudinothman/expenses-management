@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { useApp } from './store';
 import Modal from './Modal';
+import Icon from './Icon';
+import { confirmBox } from './Feedback';
 
 // Admin card in Settings: nobody can register by themselves, so the admin adds people here.
 export default function Users({ flash }) {
@@ -35,7 +37,7 @@ export default function Users({ flash }) {
     }
   }
   async function del(u) {
-    if (!confirm(t('deleteUser').replace('{u}', u.username))) return;
+    if (!(await confirmBox(t('deleteUser').replace('{u}', u.username)))) return;
     try {
       await api(`/users/${u.id}`, { method: 'DELETE' });
       load();
@@ -49,7 +51,7 @@ export default function Users({ flash }) {
       <h3>{t('users')}</h3>
       <p className="muted">{t('usersHint')}</p>
       <button className="btn primary" onClick={() => open(null)}>
-        + {t('addUser')}
+        <Icon n="add" /> {t('addUser')}
       </button>
       {list.map((u) => (
         <div className="list-item" key={u.id}>
@@ -62,8 +64,8 @@ export default function Users({ flash }) {
               <button className="btn sm" onClick={() => open(u)}>
                 {t('resetPassword')}
               </button>
-              <button className="btn sm danger" aria-label={t('delete')} onClick={() => del(u)}>
-                🗑️
+              <button className="btn sm icon-only danger" aria-label={t('delete')} onClick={() => del(u)}>
+                <Icon n="delete" size={16} />
               </button>
             </>
           )}

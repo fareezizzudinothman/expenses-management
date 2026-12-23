@@ -4,6 +4,8 @@ import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, Tool
 import { api } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
+import Icon from '../Icon';
+import { CountUp, Skeleton, reducedMotion } from '../motion';
 import { monthNow, today, shiftMonth, DATA_CHANGED } from '../currencies';
 
 const daysIn = (m) => {
@@ -54,6 +56,7 @@ function Donut({ title, parts, center, centerSub, fmt, extra }) {
                   r={R}
                   stroke={p.color}
                   className="donut-arc"
+                  style={{ '--c': C }}
                   strokeDasharray={`${Math.max(len - gap, 0.01)} ${C}`}
                   strokeDashoffset={-at}
                   transform="rotate(-90 50 50)"
@@ -254,7 +257,7 @@ export default function Dashboard() {
     return () => window.removeEventListener(DATA_CHANGED, h);
   }, []);
 
-  if (!d) return err ? <div className="error">{t(err)}</div> : null;
+  if (!d) return err ? <div className="error">{t(err)}</div> : <Skeleton cards={4} className="kpis" />;
 
   const locale = lang === 'ms' ? 'ms-MY' : 'en-MY';
   const monthName = (m, o) => new Date(m + '-01T00:00').toLocaleDateString(locale, o);
@@ -302,11 +305,11 @@ export default function Dashboard() {
         <div className="spacer" />
         <div className="month-nav">
           <button className="btn" aria-label={t('prevMonth')} onClick={() => setMonth(shiftMonth(month, -1))}>
-            ‹
+            <Icon n="prev" />
           </button>
           <input type="month" aria-label={t('month')} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
           <button className="btn" aria-label={t('nextMonth')} onClick={() => setMonth(shiftMonth(month, 1))}>
-            ›
+            <Icon n="next" />
           </button>
         </div>
       </div>
@@ -315,6 +318,9 @@ export default function Dashboard() {
 
       {empty ? (
         <div className="card empty">
+          <span className="empty-icon">
+            <Icon n="wallet" size={34} />
+          </span>
           <h2>{t('welcome')}</h2>
           <p className="muted">{t('welcomeHint')}</p>
         </div>
@@ -323,30 +329,54 @@ export default function Dashboard() {
           <div className="kpis">
             <div className="card kpi hero">
               <div className="label">{t('balance')}</div>
-              <div className="value">{fmt(balance)}</div>
+              <div className="value">
+                <CountUp value={balance} format={fmt} />
+              </div>
               {d.income > 0 && balance >= 0 && (
-                <div className="sub">
-                  {Math.round((balance / d.income) * 100)}% {t('savingsRate')}
-                </div>
+                <>
+                  <div className="hero-bar">
+                    <div style={{ width: `${(balance / d.income) * 100}%` }} />
+                  </div>
+                  <div className="sub">
+                    {Math.round((balance / d.income) * 100)}% {t('savingsRate')}
+                  </div>
+                </>
               )}
             </div>
             <div className="card kpi">
               <div className="label">
-                <i className="dot" style={{ background: 'var(--chart-income)' }} /> {t('income')}
+                <span className="kpi-icon" style={{ '--tint': 'var(--chart-income)' }}>
+                  <Icon n="income" />
+                </span>
+                {t('income')}
               </div>
-              <div className="value">{fmt(d.income)}</div>
+              <div className="value">
+                <CountUp value={d.income} format={fmt} />
+              </div>
               <Delta now={d.income} before={prevTotal('income')} upIsGood label={vs} t={t} />
             </div>
             <div className="card kpi">
               <div className="label">
-                <i className="dot" style={{ background: 'var(--chart-expense)' }} /> {t('expense')}
+                <span className="kpi-icon" style={{ '--tint': 'var(--chart-expense)' }}>
+                  <Icon n="expense" />
+                </span>
+                {t('expense')}
               </div>
-              <div className="value">{fmt(d.expense)}</div>
+              <div className="value">
+                <CountUp value={d.expense} format={fmt} />
+              </div>
               <Delta now={d.expense} before={prevTotal('expense')} upIsGood={false} label={vs} t={t} />
             </div>
             <div className="card kpi">
-              <div className="label">{t('dailyAvg')}</div>
-              <div className="value">{fmt(d.expense / lastDay)}</div>
+              <div className="label">
+                <span className="kpi-icon">
+                  <Icon n="average" />
+                </span>
+                {t('dailyAvg')}
+              </div>
+              <div className="value">
+                <CountUp value={d.expense / lastDay} format={fmt} />
+              </div>
               <div className="sub">{t('perDays').replace('{n}', lastDay)}</div>
             </div>
           </div>
@@ -373,7 +403,17 @@ export default function Dashboard() {
                     content={<ChartTip fmt={fmt} title={(m) => monthName(m, { month: 'long', year: 'numeric' })} />}
                   />
                   {flow.map((s) => (
-                    <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    <Bar
+                      key={s.key}
+                      dataKey={s.key}
+                      name={s.name}
+                      fill={s.color}
+                      maxBarSize={26}
+                      radius={[7, 7, 2, 2]}
+                      isAnimationActive={!reducedMotion()}
+                      animationDuration={800}
+                      animationEasing="ease-out"
+                    />
                   ))}
                 </BarChart>
               </ResponsiveContainer>
@@ -400,10 +440,13 @@ export default function Dashboard() {
                       dataKey={s.key}
                       name={s.name}
                       stroke={s.color}
-                      strokeWidth={2}
+                      strokeWidth={3}
+                      strokeLinecap="round"
                       dot={false}
                       activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }}
-                      isAnimationActive={false}
+                      isAnimationActive={!reducedMotion()}
+                      animationDuration={800}
+                      animationEasing="ease-out"
                     />
                   ))}
                 </LineChart>
@@ -424,7 +467,10 @@ export default function Dashboard() {
                       <span>
                         {x.icon} {x.name}
                       </span>
-                      <small>{{ over: '⚠️ ' + t('over'), near: '🔔 ' + t('nearLimit'), ok: '✓ ' + t('onTrack') }[st]}</small>
+                      <small className={'status ' + st}>
+                        <Icon n={{ over: 'warn', near: 'bell', ok: 'check' }[st]} size={13} />{' '}
+                        {t({ over: 'over', near: 'nearLimit', ok: 'onTrack' }[st])}
+                      </small>
                     </div>
                     <div className={'meter ' + st}>
                       <div style={{ width: `${Math.min(100, r * 100)}%` }} />
@@ -438,7 +484,7 @@ export default function Dashboard() {
             </section>
           </div>
 
-          <div className="grid g2">
+          <div className="grid">
             <section className="card">
               <div className="card-head">
                 <h3>{t('byPayment')}</h3>

@@ -3,6 +3,8 @@ import { api } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
 import Modal from '../Modal';
+import Icon from '../Icon';
+import { confirmBox, toast } from '../Feedback';
 
 const EMPTY = { name: '', type: 'expense', icon: '📦', color: '#6b7280' };
 
@@ -22,30 +24,33 @@ export default function Categories() {
     try {
       await api(edit.id ? `/categories/${edit.id}` : '/categories', { method: edit.id ? 'PUT' : 'POST', body: edit });
       setEdit(null);
+      toast(t('saved'));
       load();
     } catch (x) {
       setErr(x.message);
     }
   }
   async function del(c) {
-    if (!confirm(t('confirmDelete'))) return;
+    if (!(await confirmBox(`${c.icon} ${c.name}`))) return;
     try {
       await api(`/categories/${c.id}`, { method: 'DELETE' });
       load();
     } catch (x) {
-      alert(t(x.message));
+      toast(t(x.message), true);
     }
   }
 
-  const Group = ({ type }) => (
+  // A plain function, not a component: a component made here would be new (and animate again) on every key press.
+  const group = (type) => (
     <div className="card">
       <h3>{t(type)}</h3>
       {list
         .filter((c) => c.type === type)
         .map((c) => (
           <div className="list-item" key={c.id}>
-            <span className="dot" style={{ background: c.color }} />
-            <span>{c.icon}</span>
+            <span className="cat-icon" style={{ '--tint': c.color }}>
+              {c.icon}
+            </span>
             <b style={{ flex: 1 }}>{c.name}</b>
             <button className="btn sm" onClick={() => setEdit(c)}>
               {t('edit')}
@@ -72,13 +77,13 @@ export default function Categories() {
             setEdit({ ...EMPTY });
           }}
         >
-          + {t('add')}
+          <Icon n="add" /> {t('add')}
         </button>
       </div>
       <HelpNote page="categories" />
       <div className="grid g2e">
-        <Group type="expense" />
-        <Group type="income" />
+        {group('expense')}
+        {group('income')}
       </div>
       {edit && (
         <Modal onClose={() => setEdit(null)} title={t(edit.id ? 'edit' : 'add')}>

@@ -59,14 +59,14 @@ router.get('/', async (req, res) => {
   );
 
   const recent = await pool.query(
-    `SELECT t.*, c.name AS category_name, c.icon AS category_icon FROM transactions t
+    `SELECT t.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color FROM transactions t
      JOIN categories c ON c.id=t.category_id WHERE t.paid AND t.user_id=$1 ORDER BY t.tx_date DESC, t.id DESC LIMIT 6`,
     [uid],
   );
 
   // Fixed items waiting to be paid: the selected month, plus anything still open from earlier months.
   const pending = await pool.query(
-    `SELECT t.id, t.type, t.amount, t.currency, t.tx_date, t.note, c.icon AS category_icon, COALESCE(r.variable, FALSE) AS variable
+    `SELECT t.id, t.type, t.amount, t.currency, t.tx_date, t.note, c.icon AS category_icon, c.color AS category_color, COALESCE(r.variable, FALSE) AS variable
      FROM transactions t JOIN categories c ON c.id=t.category_id LEFT JOIN recurring r ON r.id=t.recurring_id
      WHERE NOT t.paid AND t.user_id=$1 AND t.tx_date < $2::date + interval '1 month' ORDER BY t.tx_date, t.id`,
     [uid, start],

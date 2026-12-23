@@ -4,6 +4,7 @@ import { api } from './api';
 import { useApp } from './store';
 import Installment from './Installment';
 import PayControl from './PayControl';
+import Icon from './Icon';
 import { monthNow, today, DATA_CHANGED } from './currencies';
 
 // A tab on the right edge of every page. It opens a panel with what is due this month, instalments and
@@ -117,18 +118,20 @@ export default function SidePanel() {
         }}
         onClick={click}
       >
-        <span>📋</span>
+        <Icon n="panel" size={20} />
         {due > 0 && <b className="sp-badge">{due}</b>}
       </button>
       {open && <div className="sp-back" onClick={() => setOpen(false)} />}
       <aside className={'side-panel' + (open ? ' open' : '')} aria-hidden={!open}>
         <div className="sp-head">
           <h2>{t('quickView')}</h2>
-          <button className="btn sm" aria-label={t('close')} onClick={() => setOpen(false)}>
-            ✕
+          <button className="btn sm icon-only" aria-label={t('close')} onClick={() => setOpen(false)}>
+            <Icon n="close" size={16} />
           </button>
         </div>
-        <p className="muted small sp-hint">💡 {t('panelHint')}</p>
+        <p className="muted small sp-hint">
+          <Icon n="hint" size={15} /> {t('panelHint')}
+        </p>
         {d && (
           <>
             <section className="sp-sec">
@@ -139,7 +142,9 @@ export default function SidePanel() {
               {d.pending.length === 0 && <p className="muted">✓ {t('allPaid')}</p>}
               {d.pending.map((r) => (
                 <div className="list-item pending" key={r.id}>
-                  <span className="cat-icon">{r.category_icon}</span>
+                  <span className="cat-icon" style={{ '--tint': r.category_color }}>
+                    {r.category_icon}
+                  </span>
                   <div className="grow">
                     <b>{r.note}</b>
                     <div className="muted small">
@@ -176,7 +181,9 @@ export default function SidePanel() {
               {d.recent.length === 0 && <p className="muted">{t('none')}</p>}
               {d.recent.map((r) => (
                 <div className="list-item" key={r.id}>
-                  <span className="cat-icon">{r.category_icon}</span>
+                  <span className="cat-icon" style={{ '--tint': r.category_color }}>
+                    {r.category_icon}
+                  </span>
                   <div className="grow">
                     <b>{r.category_name}</b>
                     <div className="muted small">

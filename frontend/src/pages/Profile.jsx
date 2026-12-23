@@ -3,6 +3,7 @@ import { api, setToken } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
 import Avatar from '../Avatar';
+import Icon from '../Icon';
 
 const EMOJI = ['😀', '😎', '🤓', '🧕', '👨', '👩', '👶', '🐱', '🐯', '🐼', '🦊', '🐸', '🦁', '🐧', '🚀', '⚽'];
 
@@ -119,7 +120,7 @@ export default function Profile() {
             <button className="btn primary">{t('changePassword')}</button>
           </form>
           <button className="btn mt" onClick={logout}>
-            🚪 {t('logout')}
+            <Icon n="logout" /> {t('logout')}
           </button>
         </section>
       </div>
