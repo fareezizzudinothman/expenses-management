@@ -391,6 +391,31 @@ test('phone: bottom bar, camera scan, no sideways scrolling', async ({ browser, 
   await c.close();
 });
 
+test('smallest phone (320 px) in Malay: nothing is wider than the screen', async ({ browser, baseURL }) => {
+  const c = await browser.newContext({ ...devices['Pixel 7'], baseURL, viewport: { width: 320, height: 740 }, storageState: await context.storageState() });
+  const p = await c.newPage();
+  watch(p);
+  await p.goto('/');
+  await p.getByRole('button', { name: 'BM' }).click();
+  await p.waitForLoadState('networkidle');
+  for (const path of [...Object.values(NAV), '/profile']) {
+    await p.goto(path);
+    await p.waitForLoadState('networkidle');
+    await p.waitForTimeout(700);
+    // compare with 320, not innerWidth: innerWidth grows together with a page that is too wide
+    const wide = await p.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll('.topbar *, .page .card, .page .btn, .bottomnav *')]
+        .filter((e) => e === document.documentElement ? e.scrollWidth > 320 : e.checkVisibility() && e.getBoundingClientRect().right > 320.5)
+        .map((e) => `${e.tagName}.${e.getAttribute('class')}`),
+    );
+    expect(wide, path).toEqual([]);
+    if (path === '/transactions') await shot('phone-320', p);
+  }
+  await p.getByRole('button', { name: 'EN', exact: true }).click();
+  await p.waitForLoadState('networkidle');
+  await c.close();
+});
+
 test('reduced motion switches the animation off', async ({ browser, baseURL }) => {
   const c = await browser.newContext({ baseURL, reducedMotion: 'reduce', storageState: await context.storageState() });
   const p = await c.newPage();

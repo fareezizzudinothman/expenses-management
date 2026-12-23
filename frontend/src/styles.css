@@ -2571,6 +2571,17 @@ td.acts .pay-amount {
   }
 }
 
+@media (max-width: 380px) {
+  /* Install shows only its icon; the name stays for screen readers. */
+  .topbar .install-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+
 /* The device asks for less motion: everything just appears. */
 @media (prefers-reduced-motion: reduce) {
   *,
