@@ -1,0 +1,10 @@
+---
+name: auth-ui-shell
+description: Username/password auth (JWT), app shell, BM/EN language switch, light/dark + accent themes, PWA. Use when changing login, layout, i18n strings or theme.
+---
+
+- Backend: `backend/src/auth.js` (register/login/me/password, `requireAuth`, `requireAdmin`). First registered user = admin, then registration closes (`/auth/setup` tells the login page); other accounts: see `user-management`. The token holds `token_version`: a password change signs out other devices.
+- DB changes: `database/script/NNN_name.sql` (+ `.rollback.sql`), run manually by the user. The API never runs migrations.
+- Frontend: `frontend/src/store.jsx` (user, lang, theme, `t()`, `fmt()`), `i18n.js` (add every string in BOTH `en` and `ms`), `styles.css` (CSS vars; `data-theme`, `data-accent`).
+- Language/theme persist in localStorage and on the user row (`PUT /api/auth/me`).
+- PWA: `vite.config.js` (vite-plugin-pwa); icons in `frontend/public`. Layout: sidebar on desktop, bottom nav on mobile (<860px).
