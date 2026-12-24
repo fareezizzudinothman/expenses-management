@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Routes, Route, Navigate, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from './store';
 import Auth from './pages/Auth';
@@ -15,6 +15,7 @@ import InstallButton from './InstallButton';
 import { Seg } from './motion';
 import { photoToJpeg } from './receipt';
 import SidePanel from './SidePanel';
+import ThemeDialog from './ThemeDialog';
 
 const ACCENTS = ['blue', 'green', 'purple', 'orange', 'red'];
 const NAV = [
@@ -58,12 +59,23 @@ function CameraButton() {
 }
 
 export function Swatches() {
-  const { t, accent, pref } = useApp();
+  const { t, accent, custom, pref } = useApp();
+  const [open, setOpen] = useState(false);
   return (
     <div className="swatches" title={t('accent')}>
       {ACCENTS.map((a) => (
         <button key={a} className={`sw sw-${a} ${accent === a ? 'on' : ''}`} onClick={() => pref({ theme_accent: a })} aria-label={a} />
       ))}
+      <button
+        className={'sw sw-custom' + (accent === 'custom' ? ' on' : '')}
+        style={custom.accent ? { background: custom.accent } : undefined}
+        title={t('customTheme')}
+        aria-label={t('customTheme')}
+        onClick={() => setOpen(true)}
+      >
+        <Icon n="edit" size={11} />
+      </button>
+      {open && <ThemeDialog onClose={() => setOpen(false)} />}
     </div>
   );
 }

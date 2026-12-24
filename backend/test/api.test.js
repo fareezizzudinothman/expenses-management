@@ -148,6 +148,18 @@ test('preferences and avatar', async () => {
   await fails(ali.call('PUT', '/auth/me', { language: 'fr' }), 400, 'invalid_input');
 });
 
+test('custom theme: saved with its colours, other preferences leave it alone', async () => {
+  let u = await ali.put('/auth/me', { theme_accent: 'custom', custom_accent: '#ff8800', custom_bg: '#d0f0e0' });
+  assert.deepEqual([u.theme_accent, u.custom_accent, u.custom_bg], ['custom', '#ff8800', '#d0f0e0']);
+  u = await ali.put('/auth/me', { theme_mode: 'light' });
+  assert.deepEqual([u.theme_accent, u.custom_accent, u.theme_mode], ['custom', '#ff8800', 'light']);
+  u = await ali.put('/auth/me', { theme_accent: 'red', custom_bg: '' });
+  assert.deepEqual([u.theme_accent, u.custom_accent, u.custom_bg], ['red', '#ff8800', '']);
+  for (const bad of ['red', '#fff', '#ff8800;color:red', 5]) await fails(ali.call('PUT', '/auth/me', { custom_accent: bad }), 400, 'invalid_input');
+  assert.equal((await siti.get('/auth/me')).custom_accent, '');
+  await ali.put('/auth/me', {});
+});
+
 test('bad input is a 400, never a 500', async () => {
   const food = await cat(ali, 'Food');
   const bad = [
