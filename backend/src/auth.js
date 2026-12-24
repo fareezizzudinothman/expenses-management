@@ -16,9 +16,9 @@ const COLOUR = /^(#[0-9a-f]{6})?$/;
 // 42703 = no such column, 23514 = 'custom' not allowed yet: the database still needs 002_custom_theme.sql.
 const themeError = (e) => (['42703', '23514'].includes(e.code) ? fail('theme_patch_needed', 409) : e);
 
-// Saved amounts and budgets are not converted, so the base currency is fixed once any exist.
+// Saved amounts, budgets and saving targets are not converted, so the base currency is fixed once any exist.
 const LOCKED = `(EXISTS(SELECT 1 FROM transactions WHERE user_id=users.id) OR EXISTS(SELECT 1 FROM recurring WHERE user_id=users.id)
-  OR EXISTS(SELECT 1 FROM budgets WHERE user_id=users.id)) AS base_currency_locked`;
+  OR EXISTS(SELECT 1 FROM budgets WHERE user_id=users.id) OR EXISTS(SELECT 1 FROM savings WHERE user_id=users.id)) AS base_currency_locked`;
 const loadUser = async (id) => (await pool.query(`SELECT *, ${LOCKED} FROM users WHERE id=$1`, [id])).rows[0];
 
 const publicUser = (u) => ({

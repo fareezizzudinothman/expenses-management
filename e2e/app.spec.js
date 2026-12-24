@@ -4,7 +4,7 @@ const fs = require('fs');
 
 test.describe.configure({ mode: 'serial' });
 const SHOTS = process.env.SHOTS || '.';
-const NAV = { Dashboard: '/', Transactions: '/transactions', Fixed: '/fixed', Budgets: '/budgets', Categories: '/categories', Settings: '/settings' };
+const NAV = { Dashboard: '/', Transactions: '/transactions', Fixed: '/fixed', Budgets: '/budgets', Savings: '/savings', Categories: '/categories', Settings: '/settings' };
 let context;
 let page;
 const problems = []; // console errors, blocked content and failed requests in any test
@@ -372,6 +372,87 @@ test('profile: avatar and password', async () => {
   await shot('profile');
 });
 
+test('savings: target, put in, take out, form tab, dashboard, close', async () => {
+  const add = async (name, target, date) => {
+    await page.getByRole('button', { name: 'New saving' }).click();
+    await modal().getByLabel('Name').fill(name);
+    if (target) await modal().getByLabel(/^Target \(/).fill(target);
+    if (date) await modal().getByLabel('Target date').fill(date);
+    await save();
+  };
+  const card = (name) => page.locator('.saving-card', { hasText: name });
+  const amount = async (name, button, value) => {
+    await card(name).getByRole('button', { name: button }).click();
+    await modal().getByLabel(/^Amount/).fill(value);
+  };
+  await go('Dashboard');
+  await expect(kpi(0)).toContainText('3,075.40'); // the numbers count up, so wait for the end
+  await expect(kpi(2)).toContainText('1,924.60');
+  const before = await kpi(0).innerText();
+  const spentBefore = await kpi(2).innerText();
+  await go('Savings');
+  await expect(page.locator('main')).toContainText('No savings yet');
+  await add('Umrah (dummy)', '1000', `${Number(today().slice(0, 4)) + 1}-12-31`);
+  await add('Emergency (dummy)');
+  await expect(card('Emergency')).toContainText('No target set');
+  await amount('Umrah', 'Put in', '300');
+  await save();
+  await expect(card('Umrah')).toContainText('RM 300.00');
+  await expect(card('Umrah')).toContainText('30%');
+  await expect(card('Umrah')).toContainText('a month to reach it by');
+  await amount('Umrah', 'Take out', '500');
+  await modal().getByRole('button', { name: 'Save' }).click();
+  await expect(modal()).toContainText('not enough money in this saving');
+  await modal().getByLabel(/^Amount/).fill('50');
+  await save();
+  await expect(card('Umrah')).toContainText('RM 250.00');
+
+  // from the transaction form
+  await go('Transactions');
+  await page.getByRole('button', { name: 'Add transaction' }).click();
+  await modal().getByRole('button', { name: 'Saving', exact: true }).click();
+  await expect(modal().getByLabel('Payment method')).toHaveCount(0);
+  await modal().getByLabel('Amount').fill('100');
+  await modal().getByLabel('Saving').selectOption({ index: 1 });
+  await modal().getByLabel('Note').fill('First step (dummy)');
+  await shot('saving-form');
+  await save();
+  await expect(row('First step')).toContainText('−RM 100.00');
+  await page.locator('main select').first().selectOption('saving');
+  await expect(page.locator('.tx-card tbody tr')).toHaveCount(3);
+  await row('First step').getByRole('button', { name: 'Edit' }).click();
+  await expect(modal().getByRole('button', { name: 'Expense' })).toHaveCount(0);
+  await modal().getByLabel('Amount').fill('120');
+  await save();
+  await expect(row('First step')).toContainText('120.00');
+  await shot('history-savings');
+  await page.locator('main select').first().selectOption('');
+
+  // the balance goes down by what was saved; the expenses stay the same
+  await go('Dashboard');
+  const num = (s) => Number(s.replace(/[^0-9.-]/g, ''));
+  await expect.poll(async () => num(await kpi(0).innerText())).toBeCloseTo(num(before) - 370, 2);
+  await expect(kpi(2)).toHaveText(spentBefore);
+  await expect(page.locator('.kpi.hero')).toContainText('370.00 put into savings');
+  await expect(page.locator('.dash-savings')).toContainText('Umrah (dummy)');
+  await expect(page.locator('.donut-card').first()).toContainText('Savings');
+  await shot('dashboard-savings');
+
+  // empty it, close it, open it again
+  await go('Savings');
+  await shot('savings');
+  const left = num((await card('Umrah').locator('.saving-top b').first().innerText()));
+  await amount('Umrah', 'Take out', String(left));
+  await save();
+  await card('Umrah').getByRole('button', { name: 'Close' }).click();
+  await expect(card('Umrah')).toHaveCount(0);
+  await page.locator('.saving-closed').getByRole('button', { name: 'Open again' }).click();
+  await expect(card('Umrah')).toHaveCount(1);
+  await amount('Umrah', 'Put in', '400');
+  await save();
+  await expect(card('Umrah')).toContainText('RM 400.00');
+});
+
 test('another user sees only their own data; nobody can register', async ({ browser, baseURL }) => {
   const c = await browser.newContext({ baseURL });
   const p = await c.newPage();
@@ -407,7 +488,7 @@ test('phone: bottom bar, camera scan, no sideways scrolling', async ({ browser, 
   await p.getByRole('button', { name: /Install/ }).click();
   await expect(p.locator('.modal')).toContainText('Install the app');
   await p.locator('.modal').getByRole('button', { name: 'Close' }).click();
-  for (const url of ['/', '/transactions', '/fixed', '/budgets', '/categories', '/settings', '/profile']) {
+  for (const url of ['/', '/transactions', '/fixed', '/budgets', '/savings', '/categories', '/settings', '/profile']) {
     await p.goto(url);
     await expect(p.locator('h1')).toBeVisible();
     await p.waitForLoadState('networkidle');
@@ -415,6 +496,11 @@ test('phone: bottom bar, camera scan, no sideways scrolling', async ({ browser, 
     expect(extra, `${url} is wider than the screen`).toBeLessThanOrEqual(0);
     await shot(`phone${url.replace('/', '-')}`, p);
   }
+  // Categories has no place in the phone bar: it opens from Settings
+  await expect(p.locator('.bottomnav a')).toHaveCount(6);
+  await p.locator('.bottomnav').getByRole('link', { name: 'Settings' }).click();
+  await p.locator('main').getByRole('link', { name: 'Categories' }).click();
+  await expect(p).toHaveURL(/\/categories$/);
   await p.locator('input[name=camera-tab]').setInputFiles(await receiptPhoto(RECEIPT));
   await expect(p.locator('.modal').getByText('Free reader')).toBeVisible({ timeout: 40000 });
   await expect(p.locator('.modal').getByLabel('Amount')).toHaveValue('12.50');
@@ -442,6 +528,16 @@ test('smallest phone (320 px) in Malay: nothing is wider than the screen', async
     );
     expect(wide, path).toEqual([]);
     if (path === '/transactions') await shot('phone-320', p);
+    // labels in the bottom bar must not run into each other
+    const touching = await p.evaluate(() => {
+      const text = [...document.querySelectorAll('.bottomnav a, .bottomnav label, .bottomnav button')].map((e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        return { name: e.textContent.trim(), box: r.getBoundingClientRect() };
+      }).filter((x) => x.name && x.box.width).sort((x, y) => x.box.left - y.box.left);
+      return text.slice(1).filter((x, i) => x.box.left < text[i].box.right).map((x) => x.name);
+    });
+    expect(touching, path).toEqual([]);
   }
   await p.getByRole('button', { name: 'EN', exact: true }).click();
   await p.waitForLoadState('networkidle');

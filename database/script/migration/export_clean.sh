@@ -21,7 +21,8 @@ echo "Removing dummy data from the copy..."
 { echo "SET search_path TO $SCHEMA;"; cat database/script/migration/remove_dummy.sql; } | sql -d "$TMP"
 
 LEFT=$(sql -d "$TMP" -At -c "SELECT (SELECT count(*) FROM $SCHEMA.transactions WHERE note ILIKE '%(dummy)%')
-                              + (SELECT count(*) FROM $SCHEMA.recurring WHERE name ILIKE '%(dummy)%')")
+                              + (SELECT count(*) FROM $SCHEMA.recurring WHERE name ILIKE '%(dummy)%')
+                              + (SELECT count(*) FROM $SCHEMA.savings WHERE name ILIKE '%(dummy)%')")
 [ "$LEFT" = 0 ] || { echo "ERROR: $LEFT dummy rows left; nothing written."; exit 1; }
 
 dump ${PGDUMP_EXTRA:-} "$TMP" > "$OUT"
@@ -32,6 +33,7 @@ sql -d "$TMP" -c "SELECT 'users' AS data, count(*) FROM $SCHEMA.users UNION ALL
   SELECT 'transactions', count(*) FROM $SCHEMA.transactions UNION ALL
   SELECT 'receipt photos', count(*) FROM $SCHEMA.receipts UNION ALL
   SELECT 'fixed items', count(*) FROM $SCHEMA.recurring UNION ALL
+  SELECT 'savings', count(*) FROM $SCHEMA.savings UNION ALL
   SELECT 'budgets', count(*) FROM $SCHEMA.budgets UNION ALL
   SELECT 'settings', count(*) FROM $SCHEMA.app_settings"
 echo "Written: $OUT ($(du -h "$OUT" | cut -f1)). It contains personal data: copy it to the server privately (e.g. scp)."

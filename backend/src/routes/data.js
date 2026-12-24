@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { getRate, toBase } = require('../rates');
+const { MOVES, guardSavings } = require('../savings');
 const v = require('../validate');
 const { z, fail, parse } = v;
 
@@ -52,8 +53,9 @@ function parseCsv(text) {
 // Variable bills still waiting for their amount are left out: they have nothing to import.
 router.get('/export', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT t.tx_date, t.type, c.name AS category, t.amount, t.currency, t.rate_to_base, t.note, t.payment_method, t.paid
-     FROM transactions t JOIN categories c ON c.id=t.category_id WHERE t.user_id=$1 AND t.amount > 0 ORDER BY t.tx_date, t.id`,
+    `SELECT t.tx_date, t.type, COALESCE(c.name, s.name) AS category, t.amount, t.currency, t.rate_to_base, t.note, t.payment_method, t.paid
+     FROM transactions t LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN savings s ON s.id=t.saving_id
+     WHERE t.user_id=$1 AND t.amount > 0 ORDER BY t.tx_date, t.id`,
     [req.user.id],
   );
   const line = (r) =>
@@ -77,7 +79,7 @@ router.get('/export', async (req, res) => {
 
 const Row = z.object({
   date: v.date,
-  type: z.enum(['income', 'expense']),
+  type: z.enum(['income', 'expense', ...MOVES]), // for savings, the category column holds the saving's name
   category: v.text(60),
   amount: v.money,
   currency: v.currency,
@@ -111,7 +113,7 @@ router.post('/import', async (req, res) => {
       });
       r.rate = r.currency === base ? 1 : (r.rate ?? (await getRate(r.currency, base, r.date)));
       r.amount_base = toBase(r.amount, r.rate);
-      r.paid = !['no', 'false', '0'].includes((o.paid || '').toLowerCase());
+      r.paid = MOVES.includes(r.type) || !['no', 'false', '0'].includes((o.paid || '').toLowerCase());
       good.push(r);
     } catch (e) {
       if (!e.expose) throw e;
@@ -130,7 +132,19 @@ router.post('/import', async (req, res) => {
     const key = (type, name) => `${type}|${name.toLowerCase()}`;
     for (const x of (await c.query('SELECT id, name, type FROM categories WHERE user_id=$1', [req.user.id])).rows)
       cats.set(key(x.type, x.name), x.id);
+    const pots = new Map(
+      (await c.query('SELECT id, name FROM savings WHERE user_id=$1', [req.user.id])).rows.map((x) => [x.name.toLowerCase(), x.id]),
+    );
     for (const r of rows) {
+      r.category_id = null;
+      r.saving_id = null;
+      if (MOVES.includes(r.type)) {
+        const name = r.category.toLowerCase();
+        if (!pots.has(name))
+          pots.set(name, (await c.query('INSERT INTO savings(user_id,name) VALUES($1,$2) RETURNING id', [req.user.id, r.category])).rows[0].id);
+        r.saving_id = pots.get(name);
+        continue;
+      }
       const k = key(r.type, r.category);
       if (!cats.has(k))
         cats.set(
@@ -139,27 +153,36 @@ router.post('/import', async (req, res) => {
         );
       r.category_id = cats.get(k);
     }
-    for (let i = 0; i < rows.length; i += BATCH) {
-      const part = rows.slice(i, i + BATCH);
-      const col = (f) => part.map((r) => r[f]);
-      await c.query(
-        `INSERT INTO transactions(user_id,type,category_id,amount,currency,rate_to_base,amount_base,tx_date,note,payment_method,paid)
-         SELECT $1, * FROM unnest($2::text[],$3::int[],$4::numeric[],$5::text[],$6::numeric[],$7::numeric[],$8::date[],$9::text[],$10::text[],$11::bool[])`,
-        [
-          req.user.id,
-          col('type'),
-          col('category_id'),
-          col('amount'),
-          col('currency'),
-          col('rate'),
-          col('amount_base'),
-          col('date'),
-          col('note'),
-          col('payment_method'),
-          col('paid'),
-        ],
-      );
-    }
+    const insert = async () => {
+      for (let i = 0; i < rows.length; i += BATCH) {
+        const part = rows.slice(i, i + BATCH);
+        const col = (f) => part.map((r) => r[f]);
+        await c.query(
+          `INSERT INTO transactions(user_id,type,category_id,amount,currency,rate_to_base,amount_base,tx_date,note,payment_method,paid,saving_id)
+         SELECT $1, * FROM unnest($2::text[],$3::int[],$4::numeric[],$5::text[],$6::numeric[],$7::numeric[],$8::date[],$9::text[],$10::text[],$11::bool[],$12::int[])`,
+          [
+            req.user.id,
+            col('type'),
+            col('category_id'),
+            col('amount'),
+            col('currency'),
+            col('rate'),
+            col('amount_base'),
+            col('date'),
+            col('note'),
+            col('payment_method'),
+            col('paid'),
+            col('saving_id'),
+          ],
+        );
+      }
+    };
+    await guardSavings(
+      c,
+      req.user.id,
+      rows.map((r) => r.saving_id),
+      insert,
+    );
     return { imported: rows.length, skipped: good.length - rows.length };
   });
   res.json({ ...result, failed });

@@ -7,6 +7,7 @@ import Transactions from './pages/Transactions';
 import Categories from './pages/Categories';
 import Budgets from './pages/Budgets';
 import Fixed from './pages/Fixed';
+import Savings from './pages/Savings';
 import Settings from './pages/Settings';
 import Profile from './pages/Profile';
 import Avatar from './Avatar';
@@ -23,9 +24,11 @@ const NAV = [
   ['/transactions', 'transactions'],
   ['/fixed', 'fixed'],
   ['/budgets', 'budgets'],
+  ['/savings', 'savings'],
   ['/categories', 'categories'],
   ['/settings', 'settings'],
 ];
+const PHONE_NAV = NAV.filter(([, k]) => k !== 'categories'); // no room for it: phones open Categories from Settings
 const CAMERA_AT = 3; // place of the camera button in the phone bar
 
 // Middle button of the phone bar: opens the camera, then the Add form reads the receipt.
@@ -120,6 +123,7 @@ export default function App() {
     );
   if (!user) return <Auth />;
   const at = NAV.findIndex(([to]) => to === pathname);
+  const phoneAt = PHONE_NAV.findIndex(([to]) => to === (pathname === '/categories' ? '/settings' : pathname));
   const marker = (i) => ({ '--at': Math.max(i, 0), opacity: i < 0 ? 0 : 1 });
   return (
     <div className="layout">
@@ -167,6 +171,7 @@ export default function App() {
               <Route path="/categories" element={<Categories />} />
               <Route path="/fixed" element={<Fixed />} />
               <Route path="/budgets" element={<Budgets />} />
+              <Route path="/savings" element={<Savings />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="*" element={<Navigate to="/" />} />
@@ -176,8 +181,8 @@ export default function App() {
         <SidePanel />
       </div>
       <nav className="bottomnav">
-        <i className="bn-mark" style={marker(at >= CAMERA_AT ? at + 1 : at)} />
-        {NAV.map(([to, k], n) => [
+        <i className="bn-mark" style={marker(phoneAt >= CAMERA_AT ? phoneAt + 1 : phoneAt)} />
+        {PHONE_NAV.map(([to, k], n) => [
           n === CAMERA_AT && <CameraButton key="camera" />,
           <NavLink key={to} to={to} end={to === '/'} className="bn">
             <Icon n={k} size={21} />

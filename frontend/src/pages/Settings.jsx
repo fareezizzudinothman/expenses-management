@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, download } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
@@ -85,6 +86,13 @@ export default function Settings() {
       </div>
       <HelpNote page="settings" />
       <div className="grid g2e">
+        <Link to="/categories" className="card mobile-only settings-link">
+          <span className="kpi-icon">
+            <Icon n="categories" />
+          </span>
+          <b>{t('categories')}</b>
+          <Icon n="next" />
+        </Link>
         <div className="card mobile-only">
           <h3>{t('accent')}</h3>
           <Swatches />

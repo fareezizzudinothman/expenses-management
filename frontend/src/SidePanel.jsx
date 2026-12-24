@@ -5,6 +5,7 @@ import { useApp } from './store';
 import Installment from './Installment';
 import PayControl from './PayControl';
 import Icon from './Icon';
+import { sign, tone } from './savings';
 import { monthNow, today, DATA_CHANGED } from './currencies';
 
 // A tab on the right edge of every page. It opens a panel with what is due this month, instalments and
@@ -191,8 +192,8 @@ export default function SidePanel() {
                       {r.note && ` · ${r.note}`}
                     </div>
                   </div>
-                  <b className={r.type === 'income' ? 'pos' : ''}>
-                    {r.type === 'income' ? '+' : '−'}
+                  <b className={r.type === 'expense' ? '' : tone(r.type)}>
+                    {sign(r.type)}
                     {fmt(r.amount, r.currency.trim())}
                   </b>
                 </div>

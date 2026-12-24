@@ -2,12 +2,15 @@ const router = require('express').Router();
 const pool = require('../db');
 const { getRate, toBase } = require('../rates');
 const { today, thisMonth } = require('../dates');
+const { MOVES, guardSavings } = require('../savings');
 const v = require('../validate');
 const { z, fail, parse, paramId } = v;
 
 const MAX_PHOTOS = 5;
 const Tx = z.object({
-  category_id: v.id,
+  type: z.string().optional(), // only 'saving' and 'withdraw' matter: otherwise the category decides
+  category_id: v.empty(v.id),
+  saving_id: v.empty(v.id),
   amount: v.empty(v.money),
   currency: v.currency,
   rate: v.rate,
@@ -22,11 +25,23 @@ const Tx = z.object({
 async function build(user, body, { allowNoAmount = false } = {}) {
   const t = parse(Tx, body);
   if (t.amount === undefined && !allowNoAmount) throw fail('invalid_input');
-  const cat = (await pool.query('SELECT type FROM categories WHERE id=$1 AND user_id=$2', [t.category_id, user.id])).rows[0];
+  const moves = MOVES.includes(t.type); // money into or out of a saving; guardSavings checks whose saving it is
+  if (moves ? !t.saving_id : !t.category_id) throw fail('invalid_input');
+  const cat = moves
+    ? { type: t.type }
+    : (await pool.query('SELECT type FROM categories WHERE id=$1 AND user_id=$2', [t.category_id, user.id])).rows[0];
   if (!cat) throw fail('invalid_input');
   const amount = t.amount ?? 0;
   const rate = t.currency === user.base_currency ? 1 : (t.rate ?? (await getRate(t.currency, user.base_currency, t.tx_date)));
-  return { ...t, type: cat.type, amount, rate, amount_base: toBase(amount, rate) };
+  return {
+    ...t,
+    type: cat.type,
+    category_id: moves ? null : t.category_id,
+    saving_id: moves ? t.saving_id : null,
+    amount,
+    rate,
+    amount_base: toBase(amount, rate),
+  };
 }
 
 // ids: the photos of this transaction in order. Photos left out are deleted; undefined leaves them as they are.
@@ -41,15 +56,15 @@ async function setReceipts(client, userId, txId, ids) {
     );
 }
 
-const SELECT = `SELECT t.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
+const SELECT = `SELECT t.*, COALESCE(c.name, s.name) AS category_name, COALESCE(c.icon, s.icon) AS category_icon, COALESCE(c.color, s.color) AS category_color,
     COALESCE((SELECT array_agg(rc.id ORDER BY rc.position, rc.id) FROM receipts rc WHERE rc.transaction_id=t.id), '{}') AS receipt_ids,
     r.total_payments, COALESCE(r.variable, FALSE) AS variable,
     r.paid_before + (SELECT COALESCE(SUM(x.covers),0) FROM transactions x WHERE x.recurring_id=r.id AND x.recurring_month<=t.recurring_month)::int AS payment_no
-  FROM transactions t JOIN categories c ON c.id=t.category_id LEFT JOIN recurring r ON r.id=t.recurring_id`;
+  FROM transactions t LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN savings s ON s.id=t.saving_id LEFT JOIN recurring r ON r.id=t.recurring_id`;
 
 const Filter = z.object({
   month: v.empty(v.month),
-  type: v.empty(z.enum(['income', 'expense'])),
+  type: v.empty(z.enum(['income', 'expense', 'saving'])),
   category_id: v.empty(v.id),
   q: v.empty(z.string().max(200)),
 });
@@ -70,7 +85,9 @@ router.get('/', async (req, res) => {
       order = `${late} DESC, `;
     } else where += ` AND ${inMonth}`;
   }
-  if (type) where += ` AND t.type=${add(type)}`;
+  if (type === 'saving')
+    where += ' AND t.saving_id IS NOT NULL'; // in and out
+  else if (type) where += ` AND t.type=${add(type)}`;
   if (category_id) where += ` AND t.category_id=${add(category_id)}`;
   if (q) where += ` AND t.note ILIKE ${add(`%${q.replace(/[\\%_]/g, '\\$&')}%`)}`;
   res.json((await pool.query(`${SELECT} ${where} ORDER BY ${order}t.tx_date DESC, t.id DESC LIMIT 1000`, p)).rows);
@@ -101,10 +118,12 @@ router.get('/fixed-status', async (req, res) => {
 router.post('/', async (req, res) => {
   const t = await build(req.user, req.body);
   const row = await pool.inTransaction(async (c) => {
-    const { rows } = await c.query(
-      `INSERT INTO transactions(user_id,type,category_id,amount,currency,rate_to_base,amount_base,tx_date,note,payment_method)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [req.user.id, t.type, t.category_id, t.amount, t.currency, t.rate, t.amount_base, t.tx_date, t.note, t.payment_method],
+    const { rows } = await guardSavings(c, req.user.id, [t.saving_id], () =>
+      c.query(
+        `INSERT INTO transactions(user_id,type,category_id,saving_id,amount,currency,rate_to_base,amount_base,tx_date,note,payment_method)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [req.user.id, t.type, t.category_id, t.saving_id, t.amount, t.currency, t.rate, t.amount_base, t.tx_date, t.note, t.payment_method],
+      ),
     );
     await setReceipts(c, req.user.id, rows[0].id, t.receipt_ids);
     return rows[0];
@@ -114,7 +133,7 @@ router.post('/', async (req, res) => {
 
 router.put('/:id', async (req, res) => {
   const id = paramId(req);
-  const old = (await pool.query('SELECT paid, kind FROM transactions WHERE id=$1 AND user_id=$2', [id, req.user.id])).rows[0];
+  const old = (await pool.query('SELECT paid, kind, saving_id FROM transactions WHERE id=$1 AND user_id=$2', [id, req.user.id])).rows[0];
   if (!old) throw fail('not_found', 404);
   const paid = typeof req.body.paid === 'boolean' ? req.body.paid : old.paid;
   // A variable bill waiting for its amount can still have its note, category or date changed.
@@ -122,11 +141,28 @@ router.put('/:id', async (req, res) => {
   const body = waiting && !(Number(req.body.amount) > 0) ? { ...req.body, amount: undefined } : req.body;
   if (old.kind === 'variable' && paid && !(Number(req.body.amount) > 0)) throw fail('amount_needed');
   const t = await build(req.user, body, { allowNoAmount: waiting });
+  if (t.saving_id && old.kind !== 'normal') throw fail('invalid_input'); // a bill cannot become a saving
   await pool.inTransaction(async (c) => {
-    await c.query(
-      `UPDATE transactions SET type=$3,category_id=$4,amount=$5,currency=$6,rate_to_base=$7,amount_base=$8,tx_date=$9,note=$10,payment_method=$11,paid=$12
-       WHERE id=$1 AND user_id=$2`,
-      [id, req.user.id, t.type, t.category_id, t.amount, t.currency, t.rate, t.amount_base, t.tx_date, t.note, t.payment_method, paid],
+    await guardSavings(c, req.user.id, [old.saving_id, t.saving_id], () =>
+      c.query(
+        `UPDATE transactions SET type=$3,category_id=$4,amount=$5,currency=$6,rate_to_base=$7,amount_base=$8,tx_date=$9,note=$10,payment_method=$11,paid=$12,
+           saving_id=$13 WHERE id=$1 AND user_id=$2`,
+        [
+          id,
+          req.user.id,
+          t.type,
+          t.category_id,
+          t.amount,
+          t.currency,
+          t.rate,
+          t.amount_base,
+          t.tx_date,
+          t.note,
+          t.payment_method,
+          paid || !!t.saving_id,
+          t.saving_id,
+        ],
+      ),
     );
     await setReceipts(c, req.user.id, id, t.receipt_ids);
   });
@@ -165,8 +201,12 @@ router.put('/:id/unpay', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  const r = await pool.query('DELETE FROM transactions WHERE id=$1 AND user_id=$2', [paramId(req), req.user.id]);
-  if (!r.rowCount) throw fail('not_found', 404);
+  const p = [paramId(req), req.user.id];
+  await pool.inTransaction(async (c) => {
+    const old = (await c.query('SELECT saving_id FROM transactions WHERE id=$1 AND user_id=$2', p)).rows[0];
+    if (!old) throw fail('not_found', 404);
+    await guardSavings(c, req.user.id, [old.saving_id], () => c.query('DELETE FROM transactions WHERE id=$1 AND user_id=$2', p));
+  });
   res.json({ ok: true });
 });
 

@@ -23,6 +23,7 @@ Requirements: `references.md`.
 - Dummy/test data must contain "(dummy)" in its name/note (test users start with `zz_`), so `database/script/migration/export_clean.sh` can leave it out when moving to production.
 - Backup button = pg_dump into `database/migration/` (for server migration). Import/export of data (CSV) is a separate feature.
 - Transactions have a `paid` flag. Unpaid ones must never count in totals or budgets.
+- Savings: `transactions.type` can also be `saving` (put in) or `withdraw` (taken out), with `saving_id` and no category. They change the balance (income − expense − net savings) but must never count as income, expense or budget; a saving can never go below zero (`backend/src/savings.js`).
 - Variable expenses (`recurring.variable`): each month's entry starts with amount 0 and not paid; it can only be marked paid with an amount (`PUT /api/transactions/:id/pay {amount}`).
 - When a feature changes how something works, update its "How it works" note in `frontend/src/help.js` (both languages).
 - Do not put sensitive data in this file.

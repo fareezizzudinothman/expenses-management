@@ -25,6 +25,7 @@
   --chart-axis: #c3ccd9;
   --near: #d99000;
   --chart-fixed: #a8420e;
+  --chart-saving: #134e4a;
 }
 [data-theme='dark'] {
   --bg: #0b101a;
@@ -45,6 +46,7 @@
   --chart-axis: #3b4a66;
   --near: #fbb315;
   --chart-fixed: #f9a66f;
+  --chart-saving: #5eead4;
   color-scheme: dark;
 }
 [data-accent='green'] {
@@ -1449,6 +1451,53 @@ tr:hover .cat-icon,
   white-space: nowrap;
 }
 
+/* ---------- Savings ---------- */
+.save {
+  color: var(--accent);
+}
+.saving-card {
+  display: grid;
+  gap: 14px;
+}
+.saving-card b.grow,
+.saving-name {
+  overflow-wrap: anywhere;
+}
+.saving-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  font-variant-numeric: tabular-nums;
+}
+.saving-card .saving-top span > b {
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+}
+.saving-closed {
+  margin-top: 16px;
+}
+.saving-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 18px 26px;
+}
+.saving-name {
+  font-weight: 600;
+  font-size: 0.93rem;
+  margin-bottom: 4px;
+}
+.settings-link {
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--text);
+}
+.settings-link b {
+  flex: 1;
+}
+
 /* ---------- History ---------- */
 table {
   width: 100%;
@@ -2241,8 +2290,16 @@ td.acts .pay-amount {
   .mobile-only {
     display: block;
   }
-  .brand.mobile-only {
+  .brand.mobile-only,
+  .settings-link.mobile-only {
     display: flex;
+  }
+  .sums {
+    flex-wrap: wrap;
+  }
+  .seg.wide button {
+    padding: 9px 2px;
+    font-size: 0.82rem;
   }
   .show-m {
     display: inline;
@@ -2604,6 +2661,9 @@ td.acts .pay-amount {
 @media (max-width: 420px) {
   .brand-text {
     display: none;
+  }
+  .seg.wide button {
+    font-size: 0.75rem;
   }
   .list-item {
     gap: 8px;
