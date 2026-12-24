@@ -40,3 +40,4 @@ Requirements: `references.md`.
 - `backend/test.sh`: API and rules, against a throwaway Postgres.
 - `e2e/run.sh`: every screen in a real browser, on a throwaway copy of the app. Never test on the live database.
 - Lint and format: `npm run lint` in `backend/` and `frontend/`.
+- `npm test` in `frontend/`: custom theme colours stay readable.

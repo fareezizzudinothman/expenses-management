@@ -5,7 +5,7 @@ import { TopControls } from '../App';
 import Icon from '../Icon';
 
 export default function Auth() {
-  const { t, login, lang, mode: theme, accent } = useApp();
+  const { t, login, lang, mode: theme, accent, custom } = useApp();
   const [mode, setMode] = useState('login');
   const [f, setF] = useState({ username: '', password: '', confirm: '' });
   const [err, setErr] = useState('');
@@ -26,7 +26,15 @@ export default function Auth() {
     try {
       const r = await api(`/auth/${mode}`, {
         method: 'POST',
-        body: { username: f.username, password: f.password, language: lang, theme_mode: theme, theme_accent: accent },
+        body: {
+          username: f.username,
+          password: f.password,
+          language: lang,
+          theme_mode: theme,
+          theme_accent: accent,
+          custom_accent: custom.accent,
+          custom_bg: custom.bg,
+        },
       });
       login(r.token, r.user);
     } catch (e2) {

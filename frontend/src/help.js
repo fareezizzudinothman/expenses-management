@@ -33,6 +33,7 @@ export const HELP = {
     ],
     settings: [
       'Language and dark/light theme are in the top bar; accent colours are on the top bar (desktop) or here (phone).',
+      'Custom theme: tap the last colour circle (pencil) to pick your own accent and background. It is saved to your account.',
       'Base currency: choose it first. It is locked once you have transactions, fixed items or budgets.',
       'CSV export/import copies your transactions to or from a spreadsheet. It is not a full backup: receipts and fixed items are not included.',
       'Users (admin): add people, reset a password or remove an account. Nobody can register by themselves.',
@@ -77,6 +78,7 @@ export const HELP = {
     ],
     settings: [
       'Bahasa dan tema gelap/cerah di bar atas; warna aksen di bar atas (desktop) atau di sini (telefon).',
+      'Tema sendiri: tekan bulatan warna terakhir (pensel) untuk pilih warna aksen dan latar belakang. Ia disimpan dalam akaun anda.',
       'Mata wang asas: pilih dahulu. Ia dikunci selepas ada transaksi, item tetap atau bajet.',
       'Eksport/import CSV menyalin transaksi ke atau dari hamparan. Ia bukan sandaran penuh: resit dan item tetap tidak disertakan.',
       'Pengguna (admin): tambah orang, set semula kata laluan atau buang akaun. Tiada sesiapa boleh mendaftar sendiri.',

@@ -76,7 +76,7 @@ test('first visit: create the admin, then registration is closed', async () => {
 test('language, theme and accent are kept after a reload', async () => {
   await page.getByRole('button', { name: 'BM' }).click();
   await expect(page.locator('.sidebar')).toContainText('Papan pemuka');
-  await page.getByRole('button', { name: 'Tema' }).click();
+  await page.getByRole('button', { name: 'Tema', exact: true }).click();
   await page.locator('.topbar .sw-purple').click();
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => ['lang', 'mode', 'accent'].forEach((k) => localStorage.removeItem(k))); // so it must come from the server
@@ -85,8 +85,40 @@ test('language, theme and accent are kept after a reload', async () => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'purple');
   await page.getByRole('button', { name: 'EN', exact: true }).click();
-  await page.getByRole('button', { name: 'Theme' }).click();
+  await page.getByRole('button', { name: 'Theme', exact: true }).click();
   await page.locator('.topbar .sw-blue').click();
+});
+
+test('custom theme: pick, cancel, save, kept after a reload', async () => {
+  const css = (name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  const open = () => page.locator('.topbar').getByRole('button', { name: 'Custom theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue'); // the theme fades over, so wait for it
+  const before = [await css('--accent'), await css('--bg')];
+  await open();
+  await modal().getByLabel('Accent colour').fill('#0f766e');
+  await modal().getByLabel('Background').fill('#f0c8a0');
+  await shot('custom-theme');
+  await modal().getByRole('button', { name: 'Cancel' }).click();
+  expect([await css('--accent'), await css('--bg')]).toEqual(before);
+  await open();
+  await modal().getByLabel('Accent colour').fill('#0f766e');
+  await modal().getByLabel('Background').fill('#f0c8a0');
+  await save();
+  await expect.poll(() => css('--hero-a')).toBe('#0f766e');
+  const tint = await css('--bg');
+  expect(tint).not.toBe(before[1]);
+  await shot('custom-theme-saved');
+  await page.evaluate(() => ['accent', 'custom_accent', 'custom_bg'].forEach((k) => localStorage.removeItem(k))); // must come from the server
+  await page.reload();
+  await expect.poll(() => css('--hero-a')).toBe('#0f766e');
+  expect(await css('--bg')).toBe(tint);
+  await page.getByRole('button', { name: 'Theme', exact: true }).click(); // dark uses its own version of the colours
+  await expect.poll(() => css('--bg')).not.toBe(tint);
+  await shot('custom-theme-dark');
+  await page.getByRole('button', { name: 'Theme', exact: true }).click();
+  await page.locator('.topbar .sw-blue').click();
+  await expect.poll(async () => [await css('--accent'), await css('--bg')]).toEqual(before);
+  await page.waitForLoadState('networkidle');
 });
 
 test('categories: add, edit, delete', async () => {

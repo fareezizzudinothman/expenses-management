@@ -10,6 +10,8 @@ description: The "Modern wallet" look and the animations (colours, cards, line i
 - Icons: `<Icon n="edit" />` (`Icon.jsx`, lucide-react). Add new ones to the map there. An icon-only button needs an `aria-label` from `t()`.
 - Font: Figtree, bundled. The CSP blocks outside fonts, scripts and styles.
 
+- Custom colours: see `custom-theme`.
+
 ## Shared parts
 - `Modal.jsx`: drawn at the end of `<body>`; Esc closes only the top one. React removes it at once and a copy plays the closing animation, so tests and code never wait for it.
 - `Feedback.jsx`: `toast(text, isError)` and `await confirmBox(text)`. Do not use `alert` / `confirm`.

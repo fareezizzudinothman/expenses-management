@@ -158,7 +158,8 @@ All tables live in the app schema. This is the state after patches 001–010 **p
 | base_currency | CHAR(3) NOT NULL DEFAULT 'MYR' | |
 | language | VARCHAR(5) DEFAULT 'en' | `en` / `ms` |
 | theme_mode | VARCHAR(10) DEFAULT 'light' | `light` / `dark` |
-| theme_accent | VARCHAR(10) DEFAULT 'blue' | `blue/green/purple/orange/red` |
+| theme_accent | VARCHAR(10) DEFAULT 'blue' | `blue/green/purple/orange/red/custom` |
+| custom_accent, custom_bg | VARCHAR(7) NOT NULL DEFAULT '' | custom theme colours, `#rrggbb` lowercase or `''` (patch `002_custom_theme.sql`) |
 | avatar | TEXT NOT NULL DEFAULT '' | `''`, `emoji:🐱` or `data:image/jpeg;base64,...` (≤300 KB) |
 | token_version | INT DEFAULT 0 | **new**: goes in the JWT; +1 on password change logs out other devices |
 | created_at | TIMESTAMPTZ DEFAULT NOW() | |
@@ -334,6 +335,7 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 | P1 | Language switch EN / BM (segmented control in the top bar) |
 | P2 | Light / dark toggle (🌙 / ☀️) |
 | P3 | Accent colour: 5 swatches (top bar on desktop, Settings card on phone) |
+| P3b | Custom theme: the last swatch opens a dialog to pick any accent and background, with a light and dark preview |
 | P4 | Saved to the user (server) and to localStorage (before login) |
 
 ### Dashboard
@@ -451,7 +453,7 @@ Base `/api`. JSON in and out. Auth is `Authorization: Bearer <jwt>` on everythin
 | POST | `/auth/register` | `username, password, language?, theme_mode?, theme_accent?` | `{ token, user }`. First account only. Errors: `registration_closed` (403), `invalid_username`, `weak_password` |
 | POST | `/auth/login` | `username, password` | `{ token, user }`. Error: `invalid_credentials` |
 | GET | `/auth/me` | | `user` |
-| PUT | `/auth/me` | any of `language, theme_mode, theme_accent, base_currency, avatar` | `user`. Errors: `bad_image`, `base_currency_locked` (409) |
+| PUT | `/auth/me` | any of `language, theme_mode, theme_accent, custom_accent, custom_bg, base_currency, avatar` | `user`. Errors: `bad_image`, `base_currency_locked` (409), `theme_patch_needed` (409: run `002_custom_theme.sql`) |
 | PUT | `/auth/password` | `current, next` | `{ ok, token }` (other devices are signed out). Errors: `wrong_password`, `weak_password` |
 
 `user` = `{ id, username, is_admin, base_currency, language, theme_mode, theme_accent, avatar }`
@@ -901,6 +903,7 @@ All values are in `frontend/src/styles.css` (tokens at the top). Main ones:
 | orange | #c2410c / #fdebdf | #fb923c / #3a2415 | #c2410c → #7c2d12 |
 | red | #e11d48 / #fde5ea | #fb7185 / #3d1a24 | #dc1c46 → #85122f |
 
+- **Custom theme** (`theme_accent = 'custom'`): `theme.js` turns the picked accent and background into all the tokens above. The hue is kept; lightness changes until text is readable. The background is a soft tint, with its own light and dark version.
 - Text contrast is at least 4.5:1 in every accent and in both modes. Check it again after changing a colour.
 - Font: Figtree (bundled with the app through `@fontsource-variable/figtree`, no outside requests), then `system-ui`.
 

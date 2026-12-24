@@ -11,7 +11,10 @@ if (!SECRET || SECRET.startsWith('change_me')) throw new Error('Set JWT_SECRET i
 
 const LANGS = ['en', 'ms'];
 const MODES = ['light', 'dark'];
-const ACCENTS = ['blue', 'green', 'purple', 'orange', 'red'];
+const ACCENTS = ['blue', 'green', 'purple', 'orange', 'red', 'custom'];
+const COLOUR = /^(#[0-9a-f]{6})?$/;
+// 42703 = no such column, 23514 = 'custom' not allowed yet: the database still needs 002_custom_theme.sql.
+const themeError = (e) => (['42703', '23514'].includes(e.code) ? fail('theme_patch_needed', 409) : e);
 
 // Saved amounts and budgets are not converted, so the base currency is fixed once any exist.
 const LOCKED = `(EXISTS(SELECT 1 FROM transactions WHERE user_id=users.id) OR EXISTS(SELECT 1 FROM recurring WHERE user_id=users.id)
@@ -27,6 +30,8 @@ const publicUser = (u) => ({
   language: u.language,
   theme_mode: u.theme_mode,
   theme_accent: u.theme_accent,
+  custom_accent: u.custom_accent || '',
+  custom_bg: u.custom_bg || '',
   avatar: u.avatar,
 });
 
@@ -71,11 +76,20 @@ async function createUser(client, { username, hash, admin, prefs = {} }) {
       `INSERT INTO users(username,password_hash,is_admin,language,theme_mode,theme_accent) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
       [username, hash, admin, pick(LANGS, prefs.language), pick(MODES, prefs.theme_mode), pick(ACCENTS, prefs.theme_accent)],
     );
+    if (rows[0].theme_accent === 'custom') {
+      const colour = (v) => (COLOUR.test(v || '') ? v || '' : '');
+      const saved = await client.query('UPDATE users SET custom_accent=$2, custom_bg=$3 WHERE id=$1 RETURNING *', [
+        rows[0].id,
+        colour(prefs.custom_accent),
+        colour(prefs.custom_bg),
+      ]);
+      rows[0] = saved.rows[0];
+    }
     await seedCategories(client, rows[0].id);
     return rows[0];
   } catch (e) {
     if (e.code === '23505') throw fail('username_taken', 409);
-    throw e;
+    throw themeError(e);
   }
 }
 
@@ -125,6 +139,8 @@ const Prefs = z.object({
   language: z.enum(LANGS).optional(),
   theme_mode: z.enum(MODES).optional(),
   theme_accent: z.enum(ACCENTS).optional(),
+  custom_accent: z.string().regex(COLOUR).optional(),
+  custom_bg: z.string().regex(COLOUR).optional(),
   base_currency: currency.optional(),
 });
 router.put('/me', requireAuth, async (req, res) => {
@@ -133,11 +149,16 @@ router.put('/me', requireAuth, async (req, res) => {
   const p = parse(Prefs, req.body);
   if (p.base_currency && p.base_currency !== req.user.base_currency && (await loadUser(req.user.id)).base_currency_locked)
     throw fail('base_currency_locked', 409);
-  await pool.query(
-    `UPDATE users SET language=COALESCE($2,language), theme_mode=COALESCE($3,theme_mode), theme_accent=COALESCE($4,theme_accent),
-       base_currency=COALESCE($5,base_currency), avatar=COALESCE($6,avatar) WHERE id=$1`,
-    [req.user.id, p.language ?? null, p.theme_mode ?? null, p.theme_accent ?? null, p.base_currency ?? null, avatar ?? null],
-  );
+  // Only the columns that were sent: the app also works before 002_custom_theme.sql has been run.
+  const changes = Object.entries({ ...p, avatar }).filter(([, v]) => v !== undefined);
+  if (changes.length) {
+    const set = changes.map(([column], i) => `${column}=$${i + 2}`).join(', '); // names come from Prefs, never from the request
+    try {
+      await pool.query(`UPDATE users SET ${set} WHERE id=$1`, [req.user.id, ...changes.map(([, v]) => v)]);
+    } catch (e) {
+      throw themeError(e);
+    }
+  }
   res.json(publicUser(await loadUser(req.user.id)));
 });
 

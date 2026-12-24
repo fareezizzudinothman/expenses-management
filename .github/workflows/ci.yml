@@ -25,6 +25,9 @@ jobs:
         working-directory: ${{ matrix.part }}
       - run: npm run lint
         working-directory: ${{ matrix.part }}
+      - run: npm test
+        if: matrix.part == 'frontend'
+        working-directory: frontend
       - run: npm audit --omit=dev --audit-level=high
         working-directory: ${{ matrix.part }}
   api:
