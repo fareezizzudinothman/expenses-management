@@ -1,0 +1,20 @@
+# Secrets / environment
+.env
+.env.*
+!.env.example
+
+# DB connection files (credentials) - never push
+database/connection/*
+!database/connection/*.example
+!database/connection/.gitkeep
+
+# DB backups may contain personal data
+database/migration/*
+!database/migration/.gitkeep
+
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+pgdata/
