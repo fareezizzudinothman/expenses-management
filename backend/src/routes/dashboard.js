@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const { thisMonth } = require('../dates');
+const { listSavings } = require('../savings');
 const { z, parse, month: Month, empty } = require('../validate');
 
 router.get('/', async (req, res) => {
@@ -59,8 +60,8 @@ router.get('/', async (req, res) => {
   );
 
   const recent = await pool.query(
-    `SELECT t.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color FROM transactions t
-     JOIN categories c ON c.id=t.category_id WHERE t.paid AND t.user_id=$1 ORDER BY t.tx_date DESC, t.id DESC LIMIT 6`,
+    `SELECT t.*, COALESCE(c.name, s.name) AS category_name, COALESCE(c.icon, s.icon) AS category_icon, COALESCE(c.color, s.color) AS category_color
+     FROM transactions t LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN savings s ON s.id=t.saving_id WHERE t.paid AND t.user_id=$1 ORDER BY t.tx_date DESC, t.id DESC LIMIT 6`,
     [uid],
   );
 
@@ -77,6 +78,8 @@ router.get('/', async (req, res) => {
     pending: pending.rows,
     income: sum('income'),
     expense: sum('expense'),
+    saved: Math.round((sum('saving') - sum('withdraw')) * 100) / 100, // put into savings this month, minus taken out
+    savings: (await listSavings(uid)).filter((s) => !s.closed),
     fixed_expense: fixed,
     by_category: byCat.rows,
     daily: daily.rows,

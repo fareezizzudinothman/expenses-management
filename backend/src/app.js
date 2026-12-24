@@ -23,6 +23,7 @@ app.use('/api/categories', requireAuth, require('./routes/categories'));
 app.use('/api/transactions', requireAuth, require('./routes/transactions'));
 app.use('/api/recurring', requireAuth, require('./routes/recurring'));
 app.use('/api/budgets', requireAuth, require('./routes/budgets'));
+app.use('/api/savings', requireAuth, require('./routes/savings'));
 app.use('/api/dashboard', requireAuth, require('./routes/dashboard'));
 app.use('/api/receipts', requireAuth, require('./routes/receipts'));
 app.use('/api/settings', requireAuth, require('./routes/settings'));

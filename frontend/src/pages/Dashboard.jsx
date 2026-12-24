@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
 import Icon from '../Icon';
+import SavingProgress from '../SavingProgress';
 import { CountUp, Skeleton, reducedMotion } from '../motion';
 import { monthNow, today, shiftMonth, DATA_CHANGED } from '../currencies';
 
@@ -92,6 +93,7 @@ const pct = (v, total) => (total > 0 ? Math.round((v / total) * 100) + '%' : '0%
 // The row of three rings under the totals: always one line, also on phones.
 function Donuts({ d, fmt, t }) {
   const over = Math.max(d.expense - d.income, 0);
+  const saved = Math.min(Math.max(d.saved, 0), Math.max(d.income - d.expense, 0));
   const spentShare = d.income > 0 ? Math.round((d.expense / d.income) * 100) : null;
   const cats = d.by_category.slice(0, 4).map((c) => ({ label: `${c.icon} ${c.name}`, value: c.total, color: c.color }));
   const rest = d.by_category.slice(4).reduce((s, c) => s + c.total, 0);
@@ -107,7 +109,8 @@ function Donuts({ d, fmt, t }) {
           d.income > 0
             ? [
                 { label: t('d_spent'), value: Math.min(d.expense, d.income), color: 'var(--chart-expense)' },
-                { label: t('d_saved'), value: Math.max(d.income - d.expense, 0), color: 'var(--chart-income)' },
+                ...(saved > 0 ? [{ label: t('savings'), value: saved, color: 'var(--chart-saving)' }] : []),
+                { label: t('d_left'), value: Math.max(d.income - d.expense - saved, 0), color: 'var(--chart-income)' },
               ]
             : [{ label: t('d_spent'), value: d.expense, color: 'var(--chart-expense)' }]
         }
@@ -269,7 +272,7 @@ export default function Dashboard() {
   // The running month is compared with the same days of last month, a finished one with all of it.
   const prevTotal = (k) => d.daily.filter((r) => r.month === prev && (!isCurrent || r.day <= lastDay)).reduce((s, r) => s + r[k], 0);
   const vs = t(isCurrent ? 'vsPeriod' : 'vsMonth');
-  const balance = d.income - d.expense;
+  const balance = d.income - d.expense - d.saved; // money put into savings is set aside, not spent
 
   const spent = (m, day) => d.daily.find((r) => r.month === m && r.day === day)?.expense || 0;
   const lastSpendDay = Math.max(lastDay, ...d.daily.filter((r) => r.month === shown).map((r) => r.day));
@@ -291,7 +294,7 @@ export default function Dashboard() {
     { key: 'current', name: monthName(shown, { month: 'long' }), color: 'var(--chart-expense)', line: true },
     { key: 'previous', name: monthName(prev, { month: 'long' }), color: 'var(--chart-context)', line: true },
   ];
-  const empty = !d.recent.length && !d.pending.length;
+  const empty = !d.recent.length && !d.pending.length && !d.savings.length;
 
   return (
     <div className={month !== shown && !err ? 'refetching' : ''}>
@@ -335,13 +338,14 @@ export default function Dashboard() {
               {d.income > 0 && balance >= 0 && (
                 <>
                   <div className="hero-bar">
-                    <div style={{ width: `${(balance / d.income) * 100}%` }} />
+                    <div style={{ width: `${Math.min(100, (balance / d.income) * 100)}%` }} />
                   </div>
                   <div className="sub">
-                    {Math.round((balance / d.income) * 100)}% {t('savingsRate')}
+                    {Math.round((balance / d.income) * 100)}% {t('incomeLeft')}
                   </div>
                 </>
               )}
+              {d.saved !== 0 && <div className="sub">{t(d.saved > 0 ? 'intoSavings' : 'outOfSavings').replace('{a}', fmt(Math.abs(d.saved)))}</div>}
             </div>
             <div className="card kpi">
               <div className="label">
@@ -382,6 +386,27 @@ export default function Dashboard() {
           </div>
 
           <Donuts d={d} fmt={fmt} t={t} />
+
+          {d.savings.length > 0 && (
+            <section className="card dash-row dash-savings">
+              <div className="card-head">
+                <h3>
+                  {t('savings')} <span className="muted">· {fmt(d.savings.reduce((x, s) => x + s.saved, 0))}</span>
+                </h3>
+                <Link to="/savings">{t('viewAll')}</Link>
+              </div>
+              <div className="saving-grid">
+                {d.savings.map((s) => (
+                  <div key={s.id}>
+                    <div className="saving-name">
+                      {s.icon} {s.name}
+                    </div>
+                    <SavingProgress s={s} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <div className="grid g2 dash-row">
             <ChartCard

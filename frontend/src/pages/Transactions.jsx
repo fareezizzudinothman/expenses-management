@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useApp } from '../store';
 import { HelpButton, HelpNote } from '../Help';
@@ -9,6 +9,7 @@ import { CURRENCIES, PAYMENTS, monthNow, today, shiftMonth, DATA_CHANGED, dataCh
 import FixedStatus from '../FixedStatus';
 import PayControl from '../PayControl';
 import Icon from '../Icon';
+import { isMove, sign, tone } from '../savings';
 import { Seg, Skeleton } from '../motion';
 import { confirmBox, toast } from '../Feedback';
 
@@ -19,6 +20,7 @@ export default function Transactions() {
   const [rows, setRows] = useState(null);
   const [leaving, setLeaving] = useState(null); // row that is being deleted
   const [cats, setCats] = useState([]);
+  const [pots, setPots] = useState([]); // savings
   const [f, setF] = useState({ month: monthNow(), type: '', category_id: '', q: '' });
   const { state, key: navKey, pathname } = useLocation();
   const navigate = useNavigate();
@@ -54,6 +56,11 @@ export default function Transactions() {
     return () => window.removeEventListener(DATA_CHANGED, h);
   }, []);
   useEffect(load, [f, tick]);
+  useEffect(() => {
+    api('/savings')
+      .then(setPots)
+      .catch(() => {});
+  }, [tick]);
 
   function blank() {
     return {
@@ -73,7 +80,10 @@ export default function Transactions() {
     setErr('');
     if (edit.variable && !edit.id) return saveVariable();
     try {
-      await api(edit.id ? `/transactions/${edit.id}` : '/transactions', { method: edit.id ? 'PUT' : 'POST', body: edit });
+      await api(edit.id ? `/transactions/${edit.id}` : '/transactions', {
+        method: edit.id ? 'PUT' : 'POST',
+        body: isMove(edit.type) ? { ...edit, receipt_ids: [] } : edit,
+      });
       setEdit(null);
       toast(t('saved'));
       dataChanged();
@@ -108,13 +118,16 @@ export default function Transactions() {
   const setTab = (tab) =>
     setEdit({
       ...edit,
-      type: tab === 'income' ? 'income' : 'expense',
+      type: tab === 'variable' ? 'expense' : tab,
       variable: tab === 'variable',
       category_id: '',
+      saving_id: '',
+      payment_method: tab === 'saving' ? 'transfer' : isMove(edit.type) ? 'cash' : edit.payment_method,
       due_day: edit.due_day || Number(today().slice(8)),
       start: edit.start || 'this',
     });
-  const tab = edit?.variable ? 'variable' : edit?.type;
+  const moving = isMove(edit?.type); // the Saving tab: money in or out of a saving
+  const tab = edit?.variable ? 'variable' : moving ? 'saving' : edit?.type;
 
   // Uploads the photo. For a new transaction all its photos (a long receipt can take several) are read
   // together, and the form is filled in: empty fields, and fields an earlier photo filled that you have not changed.
@@ -194,6 +207,7 @@ export default function Transactions() {
         : blank(),
     );
   };
+  const intoSavings = (rows || []).filter((r) => isMove(r.type)).reduce((s, r) => s + (r.type === 'saving' ? 1 : -1) * Number(r.amount_base), 0);
   const sum = (ty) => (rows || []).filter((r) => r.paid && r.type === ty).reduce((s, r) => s + Number(r.amount_base), 0);
   const typeCats = edit ? cats.filter((c) => c.type === edit.type) : [];
   const monthName = (d) => new Date(d.slice(0, 7) + '-01T00:00').toLocaleDateString(lang === 'ms' ? 'ms-MY' : 'en-MY', { month: 'long' });
@@ -249,6 +263,7 @@ export default function Transactions() {
             <option value="">{t('all')}</option>
             <option value="expense">{t('expense')}</option>
             <option value="income">{t('income')}</option>
+            <option value="saving">{t('savings')}</option>
           </select>
           <select style={{ width: 180 }} value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
             <option value="">
@@ -267,6 +282,11 @@ export default function Transactions() {
           <span className="sums">
             <span className="pos">+{fmt(sum('income'))}</span>
             <span className="neg">−{fmt(sum('expense'))}</span>
+            {rows?.some((r) => isMove(r.type)) && (
+              <span className="save" title={t('savings')}>
+                <Icon n="savings" size={16} /> {fmt(intoSavings)}
+              </span>
+            )}
           </span>
         </div>
       </div>
@@ -301,6 +321,7 @@ export default function Transactions() {
                     </span>
                     <div className="tx-what">
                       <b>{r.category_name}</b>
+                      {isMove(r.type) && <span className="count">{t(r.type === 'saving' ? 'savedIn' : 'takenOut')}</span>}
                       {r.receipt_ids?.length > 0 && (
                         <button className="receipt-btn" aria-label={t('receipt')} onClick={() => setView({ ids: r.receipt_ids, start: 0 })}>
                           <Icon n="receipt" size={15} />
@@ -320,12 +341,12 @@ export default function Transactions() {
                   </td>
                   <td className="hide-m">{r.note}</td>
                   <td className="hide-m">{t(r.payment_method)}</td>
-                  <td className={'num ' + (r.type === 'income' ? 'pos' : 'neg')}>
+                  <td className={'num ' + tone(r.type)}>
                     {!r.paid && r.variable && !(Number(r.amount) > 0) ? (
                       <span className="muted small">{t('amountNeeded')}</span>
                     ) : (
                       <>
-                        {r.type === 'income' ? '+' : '−'}
+                        {sign(r.type)}
                         {fmt(r.amount, r.currency.trim())}
                       </>
                     )}
@@ -357,7 +378,7 @@ export default function Transactions() {
       {edit && (
         <Modal onClose={() => setEdit(null)} title={t(edit.id ? 'edit' : 'add')}>
           <form onSubmit={save}>
-            {!edit.variable && (
+            {!edit.variable && !moving && (
               <div className="receipt-box">
                 {edit.receipt_ids.length > 0 && (
                   <div className="receipt-strip">
@@ -397,7 +418,7 @@ export default function Transactions() {
                 </div>
               </div>
             )}
-            {scan?.note && !edit.variable && (
+            {scan?.note && !edit.variable && !moving && (
               <p className={'small ' + (scan.error ? 'error' : 'pos')} role="status">
                 {t(scan.note)}
                 {scan.reader && <span className="muted"> · {t(scan.reader === 'claude' ? 'readerAi' : 'readerFree')}</span>}
@@ -410,15 +431,28 @@ export default function Transactions() {
                 )}
               </p>
             )}
-            <Seg
-              wide
-              value={tab}
-              onChange={setTab}
-              options={(edit.id ? ['expense', 'income'] : ['expense', 'variable', 'income']).map((k) => [k, t(k === 'variable' ? 'variableTab' : k)])}
-            />
+            {!(edit.id && moving) && (
+              <Seg
+                wide
+                value={tab}
+                onChange={setTab}
+                options={(edit.id ? ['expense', 'income'] : ['expense', 'variable', 'income', 'saving']).map((k) => [k, t('tab_' + k)])}
+              />
+            )}
+            {moving && (
+              <Seg
+                wide
+                value={edit.type}
+                onChange={(type) => setEdit({ ...edit, type })}
+                options={[
+                  ['saving', t('putIn')],
+                  ['withdraw', t('takeOut')],
+                ]}
+              />
+            )}
             {!edit.variable && !edit.id && (
               <p className="muted small tab-hint">
-                <Icon n="hint" size={15} /> {t(edit.type === 'income' ? 'incomeTabHint' : 'expenseTabHint')}
+                <Icon n="hint" size={15} /> {t(moving ? 'savingTabHint' : edit.type === 'income' ? 'incomeTabHint' : 'expenseTabHint')}
               </p>
             )}
             {edit.variable ? (
@@ -458,32 +492,51 @@ export default function Transactions() {
                     />
                   </label>
                 )}
-                <label>
-                  {t('category')}
-                  <select value={edit.category_id} onChange={(e) => setEdit({ ...edit, category_id: e.target.value })} required>
-                    <option value="" />
-                    {typeCats.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.icon} {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {moving ? (
+                  <label>
+                    {t('saving')}
+                    <select value={edit.saving_id} onChange={(e) => setEdit({ ...edit, saving_id: e.target.value })} required>
+                      <option value="" />
+                      {pots
+                        .filter((s) => !s.closed || s.id === edit.saving_id)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.icon} {s.name} ({fmt(s.saved)})
+                          </option>
+                        ))}
+                    </select>
+                    {!pots.some((s) => !s.closed) && <Link to="/savings">{t('createSavingFirst')}</Link>}
+                  </label>
+                ) : (
+                  <label>
+                    {t('category')}
+                    <select value={edit.category_id} onChange={(e) => setEdit({ ...edit, category_id: e.target.value })} required>
+                      <option value="" />
+                      {typeCats.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.icon} {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <div className="row">
                   <label style={{ flex: 1 }}>
                     {t('date')}
                     <input type="date" value={edit.tx_date} onChange={(e) => setEdit({ ...edit, tx_date: e.target.value, rate: '' })} required />
                   </label>
-                  <label style={{ flex: 1 }}>
-                    {t('payment')}
-                    <select value={edit.payment_method} onChange={(e) => setEdit({ ...edit, payment_method: e.target.value })}>
-                      {PAYMENTS.map((p) => (
-                        <option key={p} value={p}>
-                          {t(p)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {!moving && (
+                    <label style={{ flex: 1 }}>
+                      {t('payment')}
+                      <select value={edit.payment_method} onChange={(e) => setEdit({ ...edit, payment_method: e.target.value })}>
+                        {PAYMENTS.map((p) => (
+                          <option key={p} value={p}>
+                            {t(p)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <label>
                   {t('note')}

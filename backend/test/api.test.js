@@ -422,6 +422,93 @@ test('budgets count paid expenses only', async () => {
   for (const x of [id, old.id, unpaid.id]) await ali.del(`/transactions/${x}`);
 });
 
+test('savings: put in, take out, never below zero, not an expense, close and delete', async () => {
+  const umrah = await ali.post('/savings', { name: 'Umrah (dummy)', target: 10000, target_date: '2030-12-31', icon: '🕋' });
+  const car = await ali.post('/savings', { name: 'Car (dummy)' });
+  await fails(ali.call('POST', '/savings', { name: 'Car (dummy)' }), 409, 'saving_exists');
+  await fails(ali.call('POST', '/savings', { name: '' }), 400, 'invalid_input');
+  await fails(ali.call('POST', '/savings', { name: 'x', target: -5 }), 400, 'invalid_input');
+  const pot = async (id) => (await ali.get('/savings')).find((s) => s.id === id);
+  const move = (type, amount, o = {}) => ({ type, saving_id: umrah.id, amount, currency: 'MYR', tx_date: today(), note: 'x (dummy)', ...o });
+
+  const salary = await ali.post('/transactions', tx({ category_id: await cat(ali, 'Salary'), amount: 1000 }));
+  const a = await ali.post('/transactions', move('saving', 300));
+  const b = await ali.post('/transactions', move('withdraw', 100));
+  await ali.post('/transactions', move('saving', 10, { currency: 'USD', saving_id: car.id }));
+  let u = await pot(umrah.id);
+  assert.deepEqual([u.saved, u.target, u.target_date, u.entries], [200, 10000, '2030-12-31', 2]);
+  assert.equal((await pot(car.id)).saved, 40); // 10 USD at 4
+  const d = await ali.get('/dashboard');
+  assert.deepEqual([d.income, d.expense, d.saved, d.savings.length, d.by_category.length, d.by_payment.length], [1000, 0, 240, 2, 0, 0]);
+  assert.equal(d.series.at(-1).expense, 0);
+  assert.equal(d.recent.find((r) => r.id === a.id).category_name, 'Umrah (dummy)');
+  assert.equal((await list(ali, '&type=saving')).length, 3);
+  assert.equal((await list(ali)).length, 4);
+
+  // never more out than in: on adding, editing, deleting, moving to another saving, and two at once
+  await fails(ali.call('POST', '/transactions', move('withdraw', 200.01)), 409, 'saving_short');
+  await fails(ali.call('PUT', `/transactions/${a.id}`, move('saving', 99)), 409, 'saving_short');
+  await fails(ali.call('DELETE', `/transactions/${a.id}`), 409, 'saving_short');
+  await fails(ali.call('PUT', `/transactions/${a.id}`, move('saving', 300, { saving_id: car.id })), 409, 'saving_short');
+  const both = await Promise.all([1, 2].map(() => ali.call('POST', '/transactions', move('withdraw', 150))));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  await ali.del(`/transactions/${both.find((r) => r.status === 200).data.id}`);
+  await ali.put(`/transactions/${b.id}`, move('withdraw', 50, { paid: false })); // a saving entry is always counted
+  assert.equal((await pot(umrah.id)).saved, 250);
+
+  // bad input and other people's savings
+  await fails(ali.call('POST', '/transactions', move('saving', 5, { saving_id: '' })), 400, 'invalid_input');
+  await fails(siti.call('POST', '/transactions', move('saving', 5)), 400, 'invalid_input');
+  await fails(siti.call('PUT', `/savings/${umrah.id}`, { name: 'mine' }), 404, 'not_found');
+  await fails(siti.call('DELETE', `/savings/${umrah.id}`), 404, 'not_found');
+  await fails(siti.call('PUT', `/savings/${umrah.id}/closed`, { closed: true }), 404, 'not_found');
+  assert.equal((await siti.get('/savings')).length, 0);
+
+  // CSV keeps savings; an import that would take out too much changes nothing
+  const file = await ali.get('/data/export');
+  assert.match(file, /saving,Umrah \(dummy\),300\.00/);
+  const csv = (body) => siti.call('POST', '/data/import', body, { 'Content-Type': 'text/csv' });
+  assert.equal((await csv(file)).data.imported, 4);
+  assert.deepEqual(
+    (await siti.get('/savings')).map((s) => s.saved).sort((x, y) => x - y),
+    [40, 250],
+  );
+  await fails(csv('date,type,category,amount\n2026-01-01,withdraw,Umrah (dummy),251\n2026-01-01,expense,Never made,1'), 409, 'saving_short');
+  assert.equal(
+    (await siti.get('/categories')).some((c) => c.name === 'Never made'),
+    false,
+  );
+  for (const r of await siti.get('/transactions?type=saving')) if (r.type === 'withdraw') await siti.del(`/transactions/${r.id}`);
+  for (const r of await siti.get('/transactions')) await siti.del(`/transactions/${r.id}`);
+
+  // close only when empty; a closed one does not change; delete only without entries
+  await fails(ali.call('PUT', `/savings/${umrah.id}/closed`, { closed: true }), 409, 'saving_not_empty');
+  await fails(ali.call('DELETE', `/savings/${umrah.id}`), 409, 'saving_in_use');
+  await ali.post('/transactions', move('withdraw', 250));
+  await ali.put(`/savings/${umrah.id}/closed`, { closed: true });
+  await fails(ali.call('POST', '/transactions', move('saving', 5)), 409, 'saving_closed');
+  await fails(ali.call('DELETE', `/transactions/${b.id}`), 409, 'saving_closed');
+  assert.equal((await ali.get('/dashboard')).savings.length, 1);
+  await ali.put(`/savings/${umrah.id}/closed`, { closed: false });
+  for (const s of await siti.get('/savings')) await siti.del(`/savings/${s.id}`);
+
+  // a saving entry can become a normal one, a bill cannot become a saving
+  const food = await cat(ali, 'Food');
+  await ali.put(`/transactions/${salary.id}`, move('saving', 1000));
+  u = await pot(umrah.id);
+  assert.equal(u.saved, 1000);
+  await ali.put(`/transactions/${salary.id}`, tx({ category_id: food, amount: 5 }));
+  assert.equal((await pot(umrah.id)).saved, 0);
+  const bill = await fixed(ali);
+  await fails(ali.call('PUT', `/transactions/${(await entries(bill))[0].id}`, move('saving', 5)), 400, 'invalid_input');
+  await ali.del(`/recurring/${bill}`);
+  assert.equal((await ali.get('/auth/me')).base_currency_locked, true);
+  // start with taking out, so no saving goes below zero on the way
+  for (const type of ['withdraw', 'saving', 'expense'])
+    for (const r of await ali.get('/transactions')) if (r.type === type) await ali.del(`/transactions/${r.id}`);
+  for (const s of [umrah, car]) await ali.del(`/savings/${s.id}`);
+});
+
 test('CSV: export, formula protection, round trip, duplicates, bad lines, large files', async () => {
   const csv = (u, body, q = '') => u.post(`/data/import${q}`, body, { 'Content-Type': 'text/csv' });
   const food = await cat(ali, 'Food');

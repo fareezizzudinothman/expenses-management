@@ -230,6 +230,18 @@ Default categories seeded on register:
 | amount | NUMERIC(14,2) > 0 | monthly limit in base currency, the same every month |
 | | UNIQUE (user_id, category_id) | |
 
+### savings (patch `003_savings.sql`)
+| Column | Type | Notes |
+|---|---|---|
+| id, user_id | | user_id → users ON DELETE CASCADE |
+| name | VARCHAR(60) NOT NULL | unique per user |
+| icon, color | VARCHAR(10), VARCHAR(9) | |
+| target | NUMERIC(14,2) | base currency, > 0, NULL = no target |
+| target_date | DATE | NULL = no date |
+| closed | BOOLEAN DEFAULT FALSE | finished |
+
+`transactions` also gets `saving_id` → savings and the types `saving` (put in) and `withdraw` (taken out). Those rows have no category and are always paid.
+
 ### receipts
 | Column | Type | Notes |
 |---|---|---|
@@ -265,7 +277,7 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 - `amount_base = round(amount × rate_to_base, 2)`. All totals, charts and budgets use `amount_base`.
 - Rate: the user can type it; if empty, it's fetched from Frankfurter v2 for `tx_date`: `GET /v2/rates?date=YYYY-MM-DD&base=USD&quotes=MYR` → `[{ date, base, quote, rate }]`. Don't use the old `api.frankfurter.app` API: it has no SAR, BND, AED or VND. A future date uses today, for every transaction (the old app did this only for fixed items). If the fetch fails, the API returns `rate_unavailable` and the user types the rate.
 - When the currency is the base currency, the rate is 1 and the rate field is hidden.
-- **The base currency is locked after the user's first transaction, fixed item or budget**, because saved `amount_base` values and budgets are not converted. `PUT /auth/me` then returns `base_currency_locked` (409).
+- **The base currency is locked after the user's first transaction, fixed item, budget or saving**, because saved `amount_base` values and budgets are not converted. `PUT /auth/me` then returns `base_currency_locked` (409).
 
 ### Paid / unpaid
 - Normal transactions are created **paid**.
@@ -288,6 +300,12 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 - Expense only. `amount = 0`, no instalments.
 - Each month's entry has amount 0 and is unpaid. **Paying needs an amount** (`PUT /transactions/:id/pay {amount}`); otherwise the API returns `amount_needed`.
 - Can be created from the **Variable** tab of the Add form or on the Fixed page.
+
+### Savings
+- A user can have several savings. The amount in one = SUM(put in) − SUM(taken out), and can never go below zero.
+- **Balance = income − expenses − net savings of the month.** Putting money in is not spending: it is not in the expense total, charts or budgets. Taking out returns it to the balance.
+- Target and date are optional. With both: per month = left ÷ months until the date (this month included).
+- An empty saving can be closed (hidden from the form and the dashboard) and opened again. One with transactions cannot be deleted.
 
 ### Budgets
 - One limit per expense category, used for every month.
@@ -395,6 +413,16 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 | S2 | Panel "This month at a glance": Upcoming this month (with Overdue/Due date + Mark paid / amount box), Instalments (progress), Recent transactions (6), each with "View all" |
 | S3 | Closes on outside click, Esc, ✕ or page change |
 
+### Savings
+| # | Function |
+|---|---|
+| V1 | Total saved, and the share of all targets reached |
+| V2 | Card per saving: amount / target, %, bar, how much a month to be on time |
+| V3 | Add / edit: name, target, date, icon, colour |
+| V4 | Put in / Take out (dialog, or the Saving tab of the transaction form) |
+| V5 | Close when empty, open again; delete when unused |
+| V6 | Dashboard: savings card, "put into savings" under the balance, savings part in the first ring |
+
 ### Budgets
 | # | Function |
 |---|---|
@@ -487,6 +515,16 @@ Base `/api`. JSON in and out. Auth is `Authorization: Bearer <jwt>` on everythin
 | PUT | `/recurring/:id/active` | `{ active: bool }` |
 | DELETE | `/recurring/:id` | removes unpaid entries + the item |
 
+### Savings
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/savings` | `id, name, icon, color, target, target_date, closed, saved, entries` |
+| POST, PUT `/:id` | `/savings` | `name, icon, color, target, target_date`. Error: `saving_exists` |
+| PUT | `/savings/:id/closed` | `{ closed }`. Error: `saving_not_empty` |
+| DELETE | `/savings/:id` | Error: `saving_in_use` |
+
+Money moves use `/transactions` with `type: saving / withdraw` and `saving_id`. Errors: `saving_short`, `saving_closed`.
+
 ### Budgets
 | Method | Path | Notes |
 |---|---|---|
@@ -499,7 +537,8 @@ Base `/api`. JSON in and out. Auth is `Authorization: Bearer <jwt>` on everythin
 ```json
 {
   "month": "2026-12",
-  "income": 0, "expense": 0, "fixed_expense": 0,
+  "income": 0, "expense": 0, "fixed_expense": 0, "saved": 0,   // saved = net put into savings
+  "savings": [ /* open savings, as in GET /savings */ ],
   "by_category": [{ "name", "icon", "color", "total" }],
   "by_payment":  [{ "payment_method", "total" }],
   "series":      [{ "month": "YYYY-MM", "income", "expense" }],   // 6 months
@@ -641,7 +680,8 @@ After changing a reader, test with **real receipt photos** (faded, curled, long,
 | `/fixed` | Fixed / Tetap | Fixed / Tetap | calendar |
 | (camera) | – | Scan / Imbas | camera |
 | `/budgets` | Budgets / Bajet | Budgets / Bajet | target |
-| `/categories` | Categories / Kategori | Categories / Kategori | tags |
+| `/savings` | Savings / Simpanan | Savings / Simpan | piggy bank |
+| `/categories` | Categories / Kategori | – (opens from Settings) | tags |
 | `/settings` | Settings / Tetapan | Settings / Tetapan | gear |
 | `/profile` | via avatar in the top bar | via avatar | – |
 | `*` | redirect to `/` | | |
