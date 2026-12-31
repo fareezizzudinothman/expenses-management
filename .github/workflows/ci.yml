@@ -1,43 +1,142 @@
+# CI = Continuous Integration: checks that the code is good. It never touches the server.
+#
+# It runs two times for every change:
+#   1. When a pull request to main is opened or updated.
+#   2. After the pull request is merged into main. If that run passes, cd.yml starts.
 name: CI
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+
+# CI may only read the code. It gets no passwords and cannot change anything on GitHub.
 permissions:
   contents: read
+
+# A new push to the same pull request stops the older run. Runs on main are never stopped.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint:
+  # JOB 1: reads the code without running the app. Finds typing mistakes quickly.
+  check:
+    name: Check source code
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        part: [backend, frontend]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Downloads the code of this change to the GitHub computer.
+      # The long number is the exact version of the action, so nobody can swap it unnoticed.
+      - name: Get the source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs Node.js 22, the same version as in the Dockerfile. Keeps downloads for next time.
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npm ci
-        working-directory: ${{ matrix.part }}
-      - run: npm run lint
-        working-directory: ${{ matrix.part }}
-      - run: npm test
-        if: matrix.part == 'frontend'
-        working-directory: frontend
-      - run: npm audit --omit=dev --audit-level=high
-        working-directory: ${{ matrix.part }}
-  api:
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      # Installs exactly the packages in the two package-lock.json files. Their install scripts
+      # do not run, because a harmful package would use those.
+      - name: Install the packages
+        run: |
+          npm ci --prefix backend --ignore-scripts --no-audit --no-fund
+          npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+
+      # Stops if a file with passwords, a backup or a key was added to Git by mistake.
+      # e2e/test.db.env is not a secret: it is only for the throwaway database of the browser tests.
+      - name: Check that no private file is in Git
+        run: |
+          found=$(git ls-files | grep -E '\.env$|(^|/)\.env|\.(dump|pem|key)$|^database/(connection|migration)/' |
+            grep -vE '\.example$|/\.gitkeep$|^e2e/test\.db\.env$' || true)
+          if [ -n "$found" ]; then echo "Remove these files from Git:"; echo "$found"; exit 1; fi
+
+      # Finds mistakes in the code (ESLint) and checks the layout (Prettier).
+      - name: Check syntax and code style
+        run: |
+          npm run lint --prefix backend
+          npm run lint --prefix frontend
+
+      # Checks that custom theme colours stay readable.
+      - name: Test the theme colours
+        run: npm test --prefix frontend
+
+      # Turns the React code into the pages that the browser gets.
+      - name: Build the pages
+        run: npm run build --prefix frontend
+
+      # Finds mistakes in all shell scripts. SC1090 is only about the name of the settings file.
+      - name: Check the shell scripts
+        run: git ls-files '*.sh' | xargs shellcheck --external-sources --severity=warning --exclude=SC1090
+
+      # Reads the Ansible playbook for mistakes. It does not run and connects to nothing.
+      - name: Check the Ansible playbook
+        working-directory: ansible/playbooks
+        run: |
+          pipx install ansible-core==2.21.2
+          ansible-galaxy collection install -r requirements.yml
+          ansible-playbook -i 'localhost,' playbook-expenses-management-deploy.yaml --syntax-check
+
+      # Stops if a package that the app uses has a known serious security problem.
+      - name: Check packages for known vulnerabilities
+        run: |
+          npm audit --prefix backend --omit=dev --audit-level=high
+          npm audit --prefix frontend --omit=dev --audit-level=high
+
+  # JOB 2: starts the real image with new, empty PostgreSQL 17 databases and uses it like a person would.
+  # Everything here is temporary and disappears when the job ends. The scripts show logs after a failure.
+  test:
+    name: Test the running app
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: expenses-management:test
     steps:
-      - uses: actions/checkout@v4
-      - run: backend/test.sh
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: cp .env.example .env && sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" .env
-      - run: e2e/run.sh
+      # Each job gets a new, empty computer, so the code is needed again.
+      - name: Get the source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Checks that both Docker Compose files are valid, also the one for the server.
+      - name: Check the Docker Compose files
+        run: |
+          APP_ENV=.env.example DB_ENV=e2e/test.db.env docker compose config --quiet
+          # The one of the server needs a settings file. An empty one is enough for this check.
+          mkdir -p "$RUNNER_TEMP/server/database/connection"
+          touch "$RUNNER_TEMP/server/database/connection/db.env"
+          cp ansible/playbooks/files/compose.yaml "$RUNNER_TEMP/server/"
+          docker compose -f "$RUNNER_TEMP/server/compose.yaml" config --quiet
+
+      # Builds the Docker image in the same way as for the server.
+      - name: Build the app
+        run: docker build --tag "$IMAGE" .
+
+      # Rules and API, as a database user with few rights. Also compares create-tables.sql with
+      # the numbered SQL files: a new and an old installation must get the same tables.
+      - name: Test the API and the tables
+        run: backend/test.sh
+
+      # Clicks through every screen in a real browser: first account, saving, reading again.
+      # The script makes its own temporary settings with a random secret.
+      - name: Test every screen in a browser
+        run: e2e/run.sh
+
+      # For the next step: the program that installs the app on a server.
+      - name: Install Ansible
+        run: |
+          pipx install ansible-core==2.21.2
+          ansible-galaxy collection install -r ansible/playbooks/requirements.yml
+
+      # Runs the real playbook on a server inside Docker, made only for this test. Then checks
+      # login, saving, backup, and what must NOT work: no login, wrong password, too many rights.
+      - name: Test the installation on a throwaway server
+        run: ansible/test.sh

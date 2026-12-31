@@ -1,7 +1,13 @@
-**/node_modules
-**/dist
-.git
-.env
-database
-backend
-e2e
+# Blocks everything first, then allows only what the image needs. So no password can get in.
+*
+!backend/package.json
+!backend/package-lock.json
+!backend/src
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/public
+!frontend/src
+**/.env*
+**/*.env

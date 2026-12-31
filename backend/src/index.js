@@ -1,3 +1,4 @@
+require('./config').checkConfig(); // first: stops with a clear message if a setting is wrong
 const app = require('./app');
 const pool = require('./db');
 const { generateAll } = require('./recurring');

@@ -5,11 +5,12 @@
 ### Decisions for this project
 | Topic | Decision |
 |---|---|
-| Ports (host:container) | web `1001:2002`, API `3003:4004` (this machine only), Postgres `8001:5432` (this machine only) |
+| Ports (host:container) | app `1001:4004`, and `3003:4004` (this machine only), Postgres `8001:5432` (this machine only) |
 | Database | PostgreSQL 17, user `iprexpenses`, database `pdb`, schema `expenses_01`; the password is only in `database/connection/db.env` |
-| Accounts | the first person registers and becomes admin; after that only the admin adds users, in Settings |
+| Accounts | the first person registers and becomes admin (on the server: made with a command, registration is closed); after that only the admin adds users, in Settings |
 | SQL patches | `database/script/NNN_name.sql`, run by hand with `database/script/apply.sh` |
-| Deployment (CD) | not set up yet; CI only |
+| Containers | one image: Express sends the React pages and the API. There is no nginx in this project |
+| Deployment (CD) | GitHub Actions -> GHCR -> Tailscale -> Ansible -> web server (`.claude/skills/deployment/SKILL.md`). There: schema `expenses_management`, user `iprexpenses_management` |
 
 Everything you need to build this app again from scratch: what the system does, every function, every screen and how it is laid out, the data model, the API, the business rules, the infrastructure, and the lessons from the audit of the current version.
 
@@ -34,7 +35,7 @@ Source: the current `expenses-trackers` repo (React + Node + PostgreSQL + nginx 
 14. [Language (BM / English)](#14-language-bm--english)
 15. [Themes and design tokens](#15-themes-and-design-tokens)
 16. [PWA and install](#16-pwa-and-install)
-17. [Infrastructure (Docker, nginx, env)](#17-infrastructure-docker-nginx-env)
+17. [Infrastructure (Docker, env)](#17-infrastructure-docker-env)
 18. [Backup, CSV and moving to production](#18-backup-csv-and-moving-to-production)
 19. [CI/CD](#19-cicd)
 20. [Improvements to build in from day one](#20-improvements-to-build-in-from-day-one)
@@ -66,16 +67,15 @@ Core ideas:
 | Backend | Node 22, Express 4, express-async-errors, pg, bcryptjs, jsonwebtoken, sharp, zod, @anthropic-ai/sdk | CommonJS |
 | OCR | Tesseract (`eng` + `msa`) installed in the API image | Spawned as a child process |
 | Database | PostgreSQL 17 | All tables in schema `POSTGRES_SCHEMA` (default `expenses_01`), never `public` |
-| Web server | nginx | Serves the built SPA and proxies `/api/` to the API |
-| Runtime | Docker + docker compose | 3 services: `nginx`, `api`, `postgres` |
+| Web server | Express (`backend/src/web.js`) | Serves the built SPA. On the server the shared Nginx is in front |
+| Runtime | Docker + docker compose | 2 services: `app`, `postgres` |
 | Exchange rates | Frankfurter **v2**, `https://api.frankfurter.dev/v2/rates` (free, no key) | Cached in memory per date+pair |
 
 **Ports**
 
 | Service | Container | Host |
 |---|---|---|
-| nginx | 2002 | 1001 (`WEB_PORT`) |
-| API | 4004 | 3003 (`API_PORT`), bound to 127.0.0.1 |
+| App (pages and API) | 4004 | 1001 (`WEB_PORT`), and 3003 (`API_PORT`) bound to 127.0.0.1 |
 | Postgres | 5432 | 8001 (`DB_HOST_PORT`), bound to 127.0.0.1 |
 
 ---
@@ -110,7 +110,8 @@ These come from `CLAUDE.md`. Carry them over to the new app:
 ├── CLAUDE.md, README.md
 ├── .env.example                      WEB_PORT, DB_HOST_PORT, APP_TZ, ANTHROPIC_API_KEY, JWT_SECRET
 ├── docker-compose.yml
-├── nginx/  Dockerfile, nginx.conf    builds the SPA + serves it on 2002
+├── Dockerfile                        builds the SPA and the API into one image
+├── ansible/  .github/workflows/      installation on the server, CI and CD
 ├── backend/                          tests in test/, run with test.sh
 │   ├── Dockerfile, package.json
 │   └── src/
@@ -465,7 +466,7 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 |---|---|
 | O1 | pg_dump backup into `database/migration/` |
 | O2 | Export scripts for production without dummy data (`export_clean.sh`, `export_full_dump.sh`, `export_schema_dump.sh`) |
-| O3 | Health check `GET /api/health` (DB up/down) |
+| O3 | Health checks `GET /api/health/live` (runs) and `/api/health/ready` (tables, SQL files, backup folder) |
 | O4 | Clean-up of unattached receipt photos older than 1 day |
 
 ---
@@ -584,7 +585,7 @@ All numbers count **paid** rows only, except `pending`.
 | POST | `/data/import` | `Content-Type: text/csv`, ≤10 MB, `?skip_duplicates=1`; creates missing categories; `{ imported, skipped, failed: [line numbers] }` |
 
 ### Health
-`GET /api/health` → `{ status: "ok", db: "up" }` or 503.
+`GET /api/health/live` → `{ status: "ok" }`. `GET /api/health/ready` → the same, or 503 `{ status: "not_ready" }`.
 
 ---
 
@@ -970,23 +971,22 @@ When the device asks for **reduced motion**, all of it is off (CSS, counting num
 ## 16. PWA and install
 
 - `vite-plugin-pwa`, `registerType: 'autoUpdate'`. Manifest: name "Expenses Tracker", short name "Expenses", theme `#2563eb`, background `#fff`, `display: standalone`, icons 192 and 512 (maskable).
-- Workbox `navigateFallbackDenylist: [/^\/api\//]`. nginx serves `/sw.js` with `Cache-Control: no-cache`.
+- Workbox `navigateFallbackDenylist: [/^\/api\//]`. Express serves `/sw.js` with `Cache-Control: no-cache`.
 - `install.js` catches `beforeinstallprompt` early and remembers `appinstalled`.
 - The Install button appears only on phones and only until the app is installed. On Android it shows the native prompt; on iOS (or with no prompt) it opens a modal with steps (Share → Add to Home Screen) and a note that **HTTPS is required** when the page isn't a secure context.
 - The camera inputs use `accept="image/*" capture="environment"`.
 
 ---
 
-## 17. Infrastructure (Docker, nginx, env)
+## 17. Infrastructure (Docker, env)
 
 **docker-compose.yml**
 - `postgres` (postgres:17-alpine): volume `pgdata`, healthcheck `pg_isready`, env from `database/connection/db.env`.
-- `api` (`./backend`): env from `.env` + `db.env`, volume `./database/migration:/app/migration`, waits for a healthy postgres.
-- `nginx`: multi-stage build (node:22 builds the SPA, then nginx), port `${WEB_PORT:-1001}:2002`.
+- `app` (`./Dockerfile`), ports `${WEB_PORT:-1001}:4004` and `127.0.0.1:${API_PORT:-3003}:4004`: env from `.env` + `db.env`, volume `./database/migration:/app/migration`, waits for a healthy postgres.
 
-**API image:** `node:22-alpine3.25` + `postgresql17-client` (match the server version; keep the Alpine version pinned, because each Alpine release only ships some client versions) + `tesseract-ocr`, `tesseract-ocr-data-eng`, `tesseract-ocr-data-msa`.
+**Image:** a first stage builds the SPA; then `node:22-alpine3.25` + `postgresql17-client` (match the server version; keep the Alpine version pinned, because each Alpine release only ships some client versions) + `tesseract-ocr`, `tesseract-ocr-data-eng`, `tesseract-ocr-data-msa`.
 
-**nginx:** `listen 2002`; `/api/` → `http://api:4004` (with resolver `127.0.0.11` and variable upstream, so nginx starts even if the API is down); SPA fallback `try_files $uri $uri/ /index.html`; `client_max_body_size 10m`, the same as the Express limit (the old app had 50m in nginx and 10mb in Express); `proxy_read_timeout 300s` (scans and backups are slow).
+**Pages (`backend/src/web.js`):** SPA fallback to `index.html`, 404 for missing `/assets/` files, security headers. The upload limit is 10 MB in Express and in the shared Nginx of the server.
 
 **`.env.example`**
 ```
@@ -1034,7 +1034,7 @@ docker compose up -d --build     # open http://localhost:1001
 ## 19. CI/CD
 
 - **CI** (on PR and push to `main`): the frontend runs `npm install` + build + Docker build; the backend runs install + `node --check` on every file + Docker build.
-- **CD**: not set up for this project yet. The old app pushed images to GHCR and deployed with Ansible over Tailscale; decide the target server first.
+- **CD**: see `.claude/skills/deployment/SKILL.md`.
 - One frontend Dockerfile and one nginx config for every environment.
 
 ---
@@ -1102,4 +1102,4 @@ Each step = one `feature/<name>` branch + a skill in `.claude/skills/<name>/SKIL
 - [x] **install-app**: PWA manifest, icons, Install button
 - [x] **prod-migration**: export scripts, `remove_dummy.sql`, dummy-data convention
 - [x] **docker-infra**: single image per service, security headers, non-root
-- [ ] **CD**: deploy pipeline
+- [x] **CD**: deploy pipeline

@@ -11,6 +11,8 @@ process.env.MIGRATION_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-'));
 const pool = require('../src/db');
 const app = require('../src/app');
 const { generateAll } = require('../src/recurring');
+const { PATCHES } = require('../src/routes/health');
+const { problems } = require('../src/config');
 const { today, thisMonth, addMonth, dueDate } = require('../src/dates');
 
 // The exchange rate service is replaced by a fake one; everything else goes over the real network stack.
@@ -66,7 +68,7 @@ const tx = (o) => ({ amount: 10, currency: 'MYR', tx_date: today(), note: 'test 
 
 before(async () => {
   assert.match(process.env.POSTGRES_DB, /test/, 'refusing to run: POSTGRES_DB must contain "test"');
-  await pool.query('TRUNCATE users, categories, recurring, transactions, budgets, receipts RESTART IDENTITY CASCADE');
+  await pool.query('DELETE FROM users'); // everything else goes with them; the app user may not TRUNCATE
   await new Promise((go) => (server = app.listen(0, go)));
   url = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -78,8 +80,60 @@ after(async () => {
 
 test('health and unknown routes', async () => {
   const c = client();
-  assert.deepEqual(await c.get('/health'), { status: 'ok', db: 'up' });
+  assert.deepEqual(await c.get('/health/live'), { status: 'ok' });
+  assert.deepEqual(await c.get('/health/ready'), { status: 'ok' });
   await fails(c.call('GET', '/nope'), 404, 'not_found');
+});
+
+test('ready needs every SQL change and a folder for backups', async () => {
+  // test.sh gives the folder database/script, so a forgotten entry in PATCHES is found here
+  const files = fs.readdirSync(process.env.SQL_DIR).filter((f) => /^\d.*\.sql$/.test(f) && !f.endsWith('.rollback.sql'));
+  assert.deepEqual(
+    PATCHES,
+    files.map((f) => f.replace('.sql', '')),
+  );
+  const c = client();
+  const notReady = async () => assert.deepEqual((await c.call('GET', '/health/ready')).data, { status: 'not_ready' });
+  PATCHES.push('999_missing');
+  await notReady();
+  PATCHES.pop();
+  const dir = process.env.MIGRATION_DIR;
+  process.env.MIGRATION_DIR = '/nowhere';
+  await notReady();
+  process.env.MIGRATION_DIR = dir;
+  await c.get('/health/ready');
+});
+
+test('wrong settings are named, without their values', () => {
+  const good = { POSTGRES_USER: 'a', POSTGRES_PASSWORD: 'b', POSTGRES_DB: 'c', JWT_SECRET: 'd' };
+  assert.deepEqual(problems(good), []);
+  const bad = problems({ ...good, POSTGRES_USER: '', JWT_SECRET: 'change_me_x', POSTGRES_PORT: 'abc', APP_TZ: 'Mars/Base', REGISTRATION_OPEN: 'no' });
+  assert.deepEqual(
+    bad.map((p) => p.split(':')[0]),
+    ['POSTGRES_USER', 'JWT_SECRET', 'POSTGRES_PORT', 'REGISTRATION_OPEN', 'APP_TZ'],
+  );
+  assert.ok(!bad.join().includes('change_me_x'));
+});
+
+test('pages: security headers, caching, and React addresses', async () => {
+  const get = (p) => realFetch(url.replace('/api', '') + p);
+  const home = await get('/');
+  const html = await home.text();
+  assert.match(html, /<div id="root">/);
+  assert.match(home.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(await (await get('/transactions')).text(), html);
+  assert.equal((await get('/sw.js')).headers.get('cache-control'), 'no-cache');
+  assert.match((await get(/\/assets\/[^"]+\.js/.exec(html)[0])).headers.get('cache-control'), /max-age=31536000, immutable/);
+  assert.equal((await get('/assets/missing.js')).status, 404);
+});
+
+test('registration can be closed completely', async () => {
+  const c = client();
+  process.env.REGISTRATION_OPEN = 'false';
+  assert.equal((await c.get('/auth/setup')).open, false);
+  await fails(c.call('POST', '/auth/register', { username: 'zz_stranger', password: 'secret1' }), 403, 'registration_closed');
+  delete process.env.REGISTRATION_OPEN;
 });
 
 test('only one first registration wins; it is the admin; then registration is closed', async () => {

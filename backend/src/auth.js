@@ -106,18 +106,26 @@ const limiter = rateLimit({
 });
 
 // Registration is only for the first account (the admin). The admin adds everyone else in Settings.
+// REGISTRATION_OPEN=false closes it completely: on a public server a stranger could be first. There the owner
+// makes the admin with src/cli/create-admin.js.
+const registrationOpen = () => process.env.REGISTRATION_OPEN !== 'false';
 router.get('/setup', async (_req, res) => {
-  res.json({ open: !(await pool.query('SELECT 1 FROM users LIMIT 1')).rowCount });
+  res.json({ open: registrationOpen() && !(await pool.query('SELECT 1 FROM users LIMIT 1')).rowCount });
 });
 
-router.post('/register', limiter, async (req, res) => {
-  const { username, password } = credentials(req.body);
+async function createFirstAdmin(body) {
+  const { username, password } = credentials(body);
   const hash = await hashPassword(password);
-  const u = await pool.inTransaction(async (c) => {
+  return pool.inTransaction(async (c) => {
     await c.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE'); // two first registrations at once: only one wins
     if ((await c.query('SELECT 1 FROM users LIMIT 1')).rowCount) throw fail('registration_closed', 403);
-    return createUser(c, { username, hash, admin: true, prefs: req.body });
+    return createUser(c, { username, hash, admin: true, prefs: body });
   });
+}
+
+router.post('/register', limiter, async (req, res) => {
+  if (!registrationOpen()) throw fail('registration_closed', 403);
+  const u = await createFirstAdmin(req.body);
   res.json({ token: sign(u), user: publicUser(u) });
 });
 
@@ -175,4 +183,4 @@ router.put('/password', limiter, requireAuth, async (req, res) => {
   res.json({ ok: true, token: sign(rows[0]) });
 });
 
-module.exports = { router, requireAuth, requireAdmin, credentials, hashPassword, createUser };
+module.exports = { router, requireAuth, requireAdmin, credentials, hashPassword, createUser, createFirstAdmin };

@@ -1,12 +1,11 @@
 # CLAUDE.md
 
-Expenses management: React (Vite) PWA + Node.js API + PostgreSQL, behind nginx, all in Docker.
+Expenses management: React (Vite) PWA + Node.js API in one container, and PostgreSQL. On the server it runs behind the shared Nginx.
 
 Requirements: `references.md`.
 
 ## Ports
-- nginx: 1001 on host, 2002 in container
-- backend api: 3003 on host (127.0.0.1), 4004 in container
+- app (pages and API): 4004 in container; 1001 on host, and 3003 on host (127.0.0.1)
 - postgres 17: 8001 on host (127.0.0.1), 5432 in container
 
 ## Rules
@@ -18,8 +17,9 @@ Requirements: `references.md`.
 - Database schema changes are managed manually through SQL patches. The application does not perform automatic database migrations or restores. Never add code that runs DDL, migrations or restores at startup or deploy. A feature needing a DB change must provide `database/script/NNN_name.sql`, a rollback `NNN_name.rollback.sql` where possible, and an explanation of the impact; the user runs it manually.
 - Tables live in the Postgres schema named by `POSTGRES_SCHEMA` (default `expenses_01`), not `public`. The pool sets `search_path`, so SQL uses plain table names; never write `public.` in queries or patches.
 - Look: "Modern wallet" with smooth animation (`.claude/skills/wallet-design/SKILL.md`). Icons come from `Icon.jsx`, never emoji (emoji only for categories and avatars); use `toast` / `confirmBox`, never `alert` / `confirm`; all animation must stop with "reduce motion".
+- Deployment: see `.claude/skills/deployment/SKILL.md`. A new SQL file also goes into `create-tables.sql`, `schema_patches` and `PATCHES` in `backend/src/routes/health.js`, and must work with the version that runs now.
 - Multi-currency: each transaction stores its own currency.
-- Auth: username + password only (no Google, no email). Only the first account can register (admin); the admin adds the rest.
+- Auth: username + password only (no Google, no email). Only the first account can register (admin); the admin adds the rest. On the server registration is closed (`REGISTRATION_OPEN=false`) and `backend/src/cli/create-admin.js` makes the first account.
 - Dummy/test data must contain "(dummy)" in its name/note (test users start with `zz_`), so `database/script/migration/export_clean.sh` can leave it out when moving to production.
 - Backup button = pg_dump into `database/migration/` (for server migration). Import/export of data (CSV) is a separate feature.
 - Transactions have a `paid` flag. Unpaid ones must never count in totals or budgets.
@@ -38,7 +38,8 @@ Requirements: `references.md`.
 - After changing the readers, re-test with real receipt photos (see the skill), not only synthetic ones.
 
 ## Tests (run before every commit)
-- `backend/test.sh`: API and rules, against a throwaway Postgres.
+- `backend/test.sh`: API and rules, against a throwaway Postgres, as a database user with few rights.
+- `ansible/test.sh`: the real playbook on a throwaway server in Docker (after changes to the image, settings, SQL or `ansible/`).
 - `e2e/run.sh`: every screen in a real browser, on a throwaway copy of the app. Never test on the live database.
 - Lint and format: `npm run lint` in `backend/` and `frontend/`.
 - `npm test` in `frontend/`: custom theme colours stay readable.

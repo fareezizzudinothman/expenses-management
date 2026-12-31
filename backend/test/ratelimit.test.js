@@ -1,5 +1,6 @@
 process.env.JWT_SECRET ||= 'test-secret-test-secret-test-secret';
 process.env.AUTH_LIMIT = '10';
+process.env.TRUST_PROXY_HOPS = '1'; // as on the server
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const pool = require('../src/db');

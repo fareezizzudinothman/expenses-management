@@ -1,0 +1,77 @@
+# Expenses Management on the web server, in the same form as the other projects. The playbook makes this
+# file if it does not exist. After that it only changes the line "image" for a new version.
+name: expenses-management
+
+services:
+
+  # Pages and API are in one container, so there is no separate frontend and backend.
+  app:
+    image: ghcr.io/fareezizzudinothman/expenses-management:latest
+    container_name: expenses-management-app
+    restart: unless-stopped
+
+    env_file:
+      - ./database/connection/db.env
+
+    environment:
+      NODE_ENV: production
+      PORT: 4004
+      MIGRATION_DIR: /data/storage
+
+    # Files made by Settings > Backup. Docker must not create this folder: a missing one
+    # usually means that a disk is not connected.
+    volumes:
+      - type: bind
+        source: ../storage
+        target: /data/storage
+        bind:
+          create_host_path: false
+
+    # No port is open: Nginx reaches the app through proxy_network.
+    networks:
+      - proxy_network
+      - database_network
+
+    # Reading a receipt needs small temporary files. They are in memory.
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+
+    # The app can only write in these two folders, and has no special rights.
+    user: "1000:1000"
+    read_only: true
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 200
+    # Longer than the eight seconds the app gives to running requests.
+    stop_grace_period: 15s
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4004/api/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+
+  proxy_network:
+    external: true
+    name: proxy_network
+
+  database_network:
+    external: true
+    name: database_network

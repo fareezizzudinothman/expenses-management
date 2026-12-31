@@ -8,4 +8,4 @@ description: Run, rebuild and reset the expenses-management Docker stack (web 10
    Start: `docker compose up -d --build`
 3. Stop: `docker compose down` (add `-v` only to wipe the database).
 4. App: http://localhost:1001 — Postgres from host: port 8001.
-5. Tests: `backend/test.sh` (API, throwaway database) and `e2e/run.sh` (browser, throwaway copy of the app on 1101).
+5. Tests: `backend/test.sh` (API, throwaway database), `e2e/run.sh` (browser, throwaway copy of the app on 1101) and `ansible/test.sh` (installation on a throwaway server).

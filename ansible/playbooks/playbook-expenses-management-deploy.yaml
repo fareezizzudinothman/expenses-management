@@ -1,0 +1,275 @@
+# Installs or updates Expenses Management on the web server. cd.yml runs it on the Ansible server,
+# with the inventory of the homelab. What it makes on the web server:
+#
+#   /opt/webstack/projects/expenses-management/
+#     deployment/
+#       compose.yaml                      if it does not exist; later only the line "image" changes
+#       database/connection/db.env        only if it does not exist
+#       database/scripts/                 SQL files and scripts, updated every time
+#       nginx/                            empty, as in the other projects
+#     storage/                            files made by Settings > Backup
+#   /opt/webstack/infrastructure/nginx/conf.d/expenses-management.conf   only if it does not exist
+#
+# Docker, PostgreSQL, Nginx and Cloudflare come from the homelab playbooks and are not changed.
+# This file is public: never write a password or a server address in it.
+
+# PLAY 1: without this check, Ansible reports success when it finds no server at all.
+- name: Check the inventory
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Check that there is a web server in the inventory
+      ansible.builtin.assert:
+        that: groups['webserver'] | default([]) | length > 0
+        fail_msg: 'The group "webserver" is missing or empty in the inventory.'
+
+# PLAY 2: everything here happens on the web server.
+- name: Deploy Expenses Management
+  hosts: webserver
+  become: true # with sudo, needed for Docker and to write in /opt
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    # Which image to run. app_version is sha-<number of a commit>, or latest.
+    app_image: ghcr.io/fareezizzudinothman/expenses-management
+    app_version: latest
+    app_url: '' # the address people type. cd.yml fills it in.
+
+    base_dir: /opt/webstack/projects/expenses-management
+    deployment_dir: '{{ base_dir }}/deployment'
+    file_owner: ubuntu # owns the folders database and nginx, as in the other projects
+    nginx_conf: /opt/webstack/infrastructure/nginx/conf.d/expenses-management.conf
+
+    # What is shared with the other projects.
+    nginx_container: nginx-proxy
+    proxy_network: proxy_network
+    database_network: database_network
+    db_host: postgres-db # the name of the PostgreSQL container
+    db_name: pdb
+
+  tasks:
+    # ---------- 1. Connection ----------
+
+    # Logs in with SSH and tries again for one minute if the server does not answer.
+    - name: Connect to the web server
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+
+    # Proves that Python and sudo work there.
+    - name: Verify the connection
+      ansible.builtin.ping:
+
+    # ---------- 2. What must be there already ----------
+
+    - name: Check that PostgreSQL and Nginx are running
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, '{% raw %}{{.State.Running}}{% endraw %}', '{{ item }}']
+      loop: ['{{ db_host }}', '{{ nginx_container }}']
+      register: running
+      changed_when: false
+      failed_when: running.stdout != 'true'
+
+    - name: Check that the network of the database exists
+      ansible.builtin.command:
+        argv: [docker, network, inspect, '{{ database_network }}']
+      changed_when: false
+
+    # The range of addresses is needed for the Nginx file.
+    - name: Check that the network of Nginx exists
+      ansible.builtin.command:
+        argv: [docker, network, inspect, --format, '{% raw %}{{(index .IPAM.Config 0).Subnet}}{% endraw %}', '{{ proxy_network }}']
+      register: proxy_subnet
+      changed_when: false
+
+    # ---------- 3. Files, made only if they do not exist ----------
+
+    - name: Look for the database connection file
+      ansible.builtin.stat:
+        path: '{{ deployment_dir }}/database/connection/db.env'
+        get_checksum: false
+      register: db_env
+
+    - name: Look for the Nginx file
+      ansible.builtin.stat:
+        path: '{{ nginx_conf }}'
+      register: nginx_file
+
+    - name: Check that the address of the app is known
+      ansible.builtin.assert:
+        that: app_url is match('https://[a-z0-9.-]+$')
+        fail_msg: Set app_url, such as https://expenses.example.com. It is needed to make the Nginx file.
+      when: not nginx_file.stat.exists
+
+    - name: Create the project folders
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: '{{ item.owner }}'
+        group: '{{ item.owner }}'
+        mode: '0755'
+      loop:
+        - { path: '{{ base_dir }}', owner: root }
+        - { path: '{{ deployment_dir }}', owner: root }
+        - { path: '{{ deployment_dir }}/database', owner: '{{ file_owner }}' }
+        - { path: '{{ deployment_dir }}/database/connection', owner: '{{ file_owner }}' }
+        - { path: '{{ deployment_dir }}/database/scripts', owner: '{{ file_owner }}' }
+        - { path: '{{ deployment_dir }}/nginx', owner: '{{ file_owner }}' }
+
+    # Only at the first installation. If the storage folder is missing later, a disk is probably
+    # not connected. Then the app must not start with an empty folder.
+    - name: Create the folder for the backups
+      ansible.builtin.file:
+        path: '{{ base_dir }}/storage'
+        state: directory
+        owner: '1000' # the user of the app in compose.yaml
+        group: '1000'
+        mode: '0700'
+      when: not db_env.stat.exists
+
+    # Part of the program, without settings, so they are always updated. You start them yourself.
+    # Not apply.sh: that one is only for your own computer.
+    - name: Copy the scripts for the database
+      ansible.builtin.copy:
+        src: '{{ item }}'
+        dest: '{{ deployment_dir }}/database/scripts/{{ item | basename }}'
+        owner: '{{ file_owner }}'
+        group: '{{ file_owner }}'
+        mode: '0644'
+      loop: "{{ scripts + query('ansible.builtin.fileglob', script_dir ~ '/*.sql') }}"
+      vars:
+        script_dir: '{{ playbook_dir }}/../../database/script'
+        scripts:
+          - '{{ script_dir }}/lib.sh'
+          - '{{ script_dir }}/create-database.sh'
+          - '{{ script_dir }}/apply-sql.sh'
+
+    # "force: false" means: an existing file is skipped, never changed. The password is random
+    # and made here.
+    - name: Create the database connection file
+      ansible.builtin.template:
+        src: db.env.j2
+        dest: '{{ deployment_dir }}/database/connection/db.env'
+        force: false
+        owner: '{{ file_owner }}'
+        group: '{{ file_owner }}'
+        mode: '0600'
+      vars:
+        new_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['abcdef', 'digits']) }}"
+        new_secret: "{{ lookup('ansible.builtin.password', '/dev/null', length=64, chars=['abcdef', 'digits']) }}"
+      no_log: true # never shows the password
+
+    - name: Create the Docker Compose file
+      ansible.builtin.copy:
+        src: compose.yaml
+        dest: '{{ deployment_dir }}/compose.yaml'
+        force: false
+        owner: root
+        group: root
+        mode: '0644'
+
+    # ---------- 4. Image and container ----------
+
+    # A private image needs once on the web server: sudo docker login ghcr.io
+    - name: Download the image from GHCR
+      ansible.builtin.command:
+        argv: [docker, pull, '{{ app_image }}:{{ app_version }}']
+      register: pull
+      changed_when: "'Downloaded newer image' in pull.stdout"
+      retries: 3
+      delay: 10
+      until: pull.rc == 0
+
+    # The number of the version is in compose.yaml, so it is easy to see what runs, and
+    # "docker compose up -d" by hand starts the same version. Nothing else in the file changes.
+    - name: Write the new version in the Docker Compose file
+      ansible.builtin.replace:
+        path: '{{ deployment_dir }}/compose.yaml'
+        regexp: '^(\s+image:\s+){{ app_image | regex_escape }}:\S+$'
+        replace: '\g<1>{{ app_image }}:{{ app_version }}'
+
+    # Creates the container, or replaces the old one, and waits until it is healthy.
+    - name: Start the container
+      community.docker.docker_compose_v2:
+        project_src: '{{ deployment_dir }}'
+        project_name: expenses-management
+        pull: never # the image was downloaded above
+        wait: true
+        wait_timeout: 180
+
+    # Asks Docker for the state and the image of the container that runs now.
+    - name: Verify that the container is healthy
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, '{% raw %}{{.State.Health.Status}} {{.Config.Image}}{% endraw %}', expenses-management-app]
+      register: container
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: container.stdout == 'healthy ' ~ app_image ~ ':' ~ app_version
+
+    # ---------- 5. Shared Nginx ----------
+
+    # If Nginx does not accept the new file, it is removed again, so that a restart of Nginx
+    # can never take down your other projects.
+    - name: Add Expenses Management to Nginx
+      when: not nginx_file.stat.exists
+      block:
+        - name: Create the Nginx file
+          ansible.builtin.template:
+            src: nginx.conf.j2
+            dest: '{{ nginx_conf }}'
+            owner: root
+            group: root
+            mode: '0644'
+
+        - name: Test the configuration of Nginx
+          ansible.builtin.command:
+            argv: [docker, exec, '{{ nginx_container }}', nginx, -t]
+          changed_when: false
+
+        # Reads the new file without interrupting the other projects.
+        - name: Reload Nginx
+          ansible.builtin.command:
+            argv: [docker, exec, '{{ nginx_container }}', nginx, -s, reload]
+          changed_when: true
+      rescue:
+        - name: Remove the Nginx file again
+          ansible.builtin.file:
+            path: '{{ nginx_conf }}'
+            state: absent
+
+        - name: Stop because Nginx did not accept the file
+          ansible.builtin.fail:
+            msg: Nginx did not accept the file for Expenses Management. It was removed, and Nginx runs as before.
+
+    # ---------- 6. Database and storage ----------
+
+    # Healthy means that the app runs. Ready means that it can also use its database, tables
+    # and storage folder. Tables are never made by a deployment: you do that yourself.
+    - name: Verify that the app can use its database and storage
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - expenses-management-app
+          - node
+          - -e
+          - "fetch('http://127.0.0.1:4004/api/health/ready').then(async (r) => { console.log(await r.text()); process.exit(r.ok ? 0 : 1); })"
+      register: ready
+      changed_when: false
+      retries: 6
+      delay: 5
+      until: ready.rc == 0
+      ignore_errors: true
+
+    - name: Report the result
+      ansible.builtin.assert:
+        that: ready.rc == 0
+        success_msg: Expenses Management {{ app_version }} is running and ready.
+        fail_msg: >-
+          The container is healthy, but the app is not ready. The reason: sudo docker logs --tail 20 expenses-management-app
+          At the first installation, run once on the web server: cd {{ deployment_dir }} &&
+          sudo bash database/scripts/create-database.sh && sudo bash database/scripts/apply-sql.sh --new &&
+          sudo docker exec -it expenses-management-app node src/cli/create-admin.js
+          Later: an SQL file from database/scripts was probably not run yet.
