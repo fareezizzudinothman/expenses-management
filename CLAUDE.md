@@ -2,7 +2,7 @@
 
 Expenses management: React (Vite) PWA + Node.js API in one container, and PostgreSQL. On the server it runs behind the shared Nginx.
 
-Requirements: `references.md`.
+Requirements: `references.md`. Process, CI/CD, server and every setting: `PROJECT.md`.
 
 Folders: `apps/backend`, `apps/frontend`; `docker-compose.yml`, `Dockerfile` and `database/` stay in the main folder.
 
@@ -19,7 +19,11 @@ Folders: `apps/backend`, `apps/frontend`; `docker-compose.yml`, `Dockerfile` and
 - Database schema changes are managed manually through SQL patches. The application does not perform automatic database migrations or restores. Never add code that runs DDL, migrations or restores at startup or deploy. A feature needing a DB change must provide `database/script/NNN_name.sql`, a rollback `NNN_name.rollback.sql` where possible, and an explanation of the impact; the user runs it manually.
 - Tables live in the Postgres schema named by `POSTGRES_SCHEMA` (default `expenses_01`), not `public`. The pool sets `search_path`, so SQL uses plain table names; never write `public.` in queries or patches.
 - Look: "Modern wallet" with smooth animation (`.claude/skills/wallet-design/SKILL.md`). Icons come from `Icon.jsx`, never emoji (emoji only for categories and avatars); use `toast` / `confirmBox`, never `alert` / `confirm`; all animation must stop with "reduce motion".
-- Deployment: see `.claude/skills/deployment/SKILL.md`. A new SQL file also goes into `create-tables.sql`, `schema_patches` and `PATCHES` in `apps/backend/src/routes/health.js`, and must work with the version that runs now.
+- The app is live. Merging into `main` starts CI, then CD, which updates the live app by itself (`DEPLOY_ENABLED=true`). Only the user merges; ask before every push; never connect to the servers or run Ansible on them.
+- The repository and its logs are public: never write the real address of the app, server addresses, keys or personal data in files, commits, pull requests or logs. Use `expenses.example.com`.
+- The playbook never changes an existing `db.env`, `compose.yaml` (except the image) or Nginx file. If one of those templates changes, tell the user what to change on the server by hand.
+- When CI, CD, the playbook, a setting or a server command changes, update `PROJECT.md` too.
+- Deployment: see `.claude/skills/deployment/SKILL.md`. A new SQL file also goes into `create-tables.sql`, `schema_patches` and `PATCHES` in `apps/backend/src/routes/health.js`, and must work with the version that runs now. The user runs it on the server before merging.
 - Multi-currency: each transaction stores its own currency.
 - Auth: username + password only (no Google, no email). Everyone can register on the login page; only the very first account is the admin. On the server (`REGISTRATION=after_admin`) the owner first makes the admin with `apps/backend/src/cli/create-admin.js`, so a stranger can never become it.
 - Dummy/test data must contain "(dummy)" in its name/note (test users start with `zz_`), so `database/script/migration/export_clean.sh` can leave it out when moving to production.

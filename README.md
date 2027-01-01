@@ -1,7 +1,7 @@
 # Expenses Management
 
 Income and expense tracker: desktop dashboard and installable phone app (PWA), in English and Bahasa Melayu.
-The full requirements are in [references.md](references.md).
+The full requirements are in [references.md](references.md). How CI/CD, the server and all settings work is in [PROJECT.md](PROJECT.md).
 
 | Service | Open from this machine | Inside Docker |
 |---|---|---|
