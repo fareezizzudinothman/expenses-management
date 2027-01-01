@@ -1,6 +1,7 @@
 // API tests. They need an EMPTY throwaway database (see test.sh): every table is wiped at the start.
 process.env.JWT_SECRET ||= 'test-secret-test-secret-test-secret';
 process.env.AUTH_LIMIT = '1000';
+process.env.REGISTER_LIMIT = '1000';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -107,10 +108,10 @@ test('ready needs every SQL change and a folder for backups', async () => {
 test('wrong settings are named, without their values', () => {
   const good = { POSTGRES_USER: 'a', POSTGRES_PASSWORD: 'b', POSTGRES_DB: 'c', JWT_SECRET: 'd' };
   assert.deepEqual(problems(good), []);
-  const bad = problems({ ...good, POSTGRES_USER: '', JWT_SECRET: 'change_me_x', POSTGRES_PORT: 'abc', APP_TZ: 'Mars/Base', REGISTRATION_OPEN: 'no' });
+  const bad = problems({ ...good, POSTGRES_USER: '', JWT_SECRET: 'change_me_x', POSTGRES_PORT: 'abc', APP_TZ: 'Mars/Base', REGISTRATION: 'no' });
   assert.deepEqual(
     bad.map((p) => p.split(':')[0]),
-    ['POSTGRES_USER', 'JWT_SECRET', 'POSTGRES_PORT', 'REGISTRATION_OPEN', 'APP_TZ'],
+    ['POSTGRES_USER', 'JWT_SECRET', 'POSTGRES_PORT', 'REGISTRATION', 'APP_TZ'],
   );
   assert.ok(!bad.join().includes('change_me_x'));
 });
@@ -128,33 +129,48 @@ test('pages: security headers, caching, and React addresses', async () => {
   assert.equal((await get('/assets/missing.js')).status, 404);
 });
 
-test('registration can be closed completely', async () => {
+test('before there is an admin, a public server lets nobody register', async () => {
   const c = client();
-  process.env.REGISTRATION_OPEN = 'false';
-  assert.equal((await c.get('/auth/setup')).open, false);
-  await fails(c.call('POST', '/auth/register', { username: 'zz_stranger', password: 'secret1' }), 403, 'registration_closed');
-  delete process.env.REGISTRATION_OPEN;
+  for (const mode of ['after_admin', 'closed']) {
+    process.env.REGISTRATION = mode;
+    assert.deepEqual(await c.get('/auth/setup'), { open: false, first: true });
+    await fails(c.call('POST', '/auth/register', { username: 'zz_stranger', password: 'secret1' }), 403, 'registration_closed');
+  }
+  delete process.env.REGISTRATION;
 });
 
-test('only one first registration wins; it is the admin; then registration is closed', async () => {
+test('everyone can register; only the very first account is the admin', async () => {
   const c = client();
-  assert.equal((await c.get('/auth/setup')).open, true);
+  assert.deepEqual(await c.get('/auth/setup'), { open: true, first: true });
   await fails(c.call('POST', '/auth/register', { username: 'a', password: 'secret1' }), 400, 'invalid_username');
   await fails(c.call('POST', '/auth/register', { username: 'zz_admin', password: '123' }), 400, 'weak_password');
   const all = await Promise.all(
     [1, 2, 3, 4, 5].map((n) =>
-      c.call('POST', '/auth/register', { username: `ZZ_admin${n}`, password: 'secret1', language: 'ms', theme_accent: 'red' }),
+      c.post('/auth/register', { username: `ZZ_person${n}`, password: 'secret1', language: 'ms', theme_accent: 'red', is_admin: true }),
     ),
   );
-  const won = all.filter((r) => r.status === 200);
-  assert.equal(won.length, 1);
-  assert.ok(all.filter((r) => r.status !== 200).every((r) => r.data.error === 'registration_closed'));
-  assert.equal(won[0].data.user.is_admin, true);
-  assert.equal(won[0].data.user.language, 'ms');
-  assert.match(won[0].data.user.username, /^zz_admin/);
-  admin = client(won[0].data.token);
-  assert.equal((await c.get('/auth/setup')).open, false);
+  const admins = all.filter((r) => r.user.is_admin);
+  assert.equal(admins.length, 1);
+  assert.equal(admins[0].user.language, 'ms');
+  assert.match(admins[0].user.username, /^zz_person/);
+  admin = client(admins[0].token);
   assert.equal((await admin.get('/categories')).length, 10);
+
+  const other = client(all.find((r) => !r.user.is_admin).token);
+  assert.equal((await other.get('/categories')).length, 10);
+  for (const p of ['/users', '/backup']) await fails(other.call('GET', p), 403, 'forbidden');
+  await fails(c.call('POST', '/auth/register', { username: 'zz_person1', password: 'secret1' }), 409, 'username_taken');
+
+  process.env.REGISTRATION = 'after_admin';
+  assert.deepEqual(await c.get('/auth/setup'), { open: true, first: false });
+  assert.equal((await c.post('/auth/register', { username: 'zz_later', password: 'secret1' })).user.is_admin, false);
+  process.env.REGISTRATION = 'closed';
+  assert.deepEqual(await c.get('/auth/setup'), { open: false, first: false });
+  await fails(c.call('POST', '/auth/register', { username: 'zz_late', password: 'secret1' }), 403, 'registration_closed');
+  delete process.env.REGISTRATION;
+
+  // the other tests count accounts, so only the admin stays
+  for (const u of await admin.get('/users')) if (!u.is_admin) await admin.del(`/users/${u.id}`);
 });
 
 test('admin adds users; others cannot', async () => {

@@ -7,15 +7,15 @@ FROM node:22-alpine3.25 AS base
 # The packages that the API uses. Their install scripts do not run.
 FROM base AS dependencies
 WORKDIR /app
-COPY backend/package.json backend/package-lock.json ./
+COPY apps/backend/package.json apps/backend/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node -e "require('sharp')"
 
 # Builds the React pages.
 FROM base AS pages
 WORKDIR /app
-COPY frontend/package.json frontend/package-lock.json ./
+COPY apps/frontend/package.json apps/frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund && node -e "require('esbuild').transformSync('1'); require('rollup')"
-COPY frontend ./
+COPY apps/frontend ./
 RUN npm run build
 
 # What really runs: pg_dump for the Backup button, Tesseract for receipts.
@@ -28,10 +28,10 @@ RUN apk upgrade --no-cache \
 # One thread for each Tesseract job: the app runs two at once, and more threads only slow each other down.
 ENV NODE_ENV=production OMP_THREAD_LIMIT=1
 WORKDIR /app
-COPY backend/package.json ./
+COPY apps/backend/package.json ./
 COPY --from=dependencies /app/node_modules node_modules
 COPY --from=pages /app/dist public
-COPY backend/src src
+COPY apps/backend/src src
 # The user "node" has number 1000.
 USER node
 EXPOSE 4004

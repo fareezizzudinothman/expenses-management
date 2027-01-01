@@ -21,13 +21,13 @@ Way of a change: pull request -> CI -> the owner merges -> CI on `main` -> CD bu
 1. One transaction; must work with the version that runs now, because it is run before the merge. Add a rollback if possible.
 2. At the end: `INSERT INTO schema_patches(name) VALUES ('NNN_name') ON CONFLICT DO NOTHING;` (rollback: `DELETE`).
 3. The same change in `create-tables.sql` (new columns last), and its name in the list there.
-4. Its name in `PATCHES` in `backend/src/routes/health.js`, so "ready" fails if it was not run. New tables in `TABLES`.
-`backend/test.sh` fails if 3 or 4 is forgotten.
+4. Its name in `PATCHES` in `apps/backend/src/routes/health.js`, so "ready" fails if it was not run. New tables in `TABLES`.
+`apps/backend/test.sh` fails if 3 or 4 is forgotten.
 
 ## New setting
-`backend/src/config.js` (check), `.env.example`, `ansible/playbooks/templates/db.env.j2`; on the server the owner adds it to `db.env` and runs `sudo docker compose up -d`.
+`apps/backend/src/config.js` (check), `.env.example`, `ansible/playbooks/templates/db.env.j2`; on the server the owner adds it to `db.env` and runs `sudo docker compose up -d`.
 
 ## Health
 - `/api/health/live`: the program runs (Docker). `/api/health/ready`: tables, SQL files and backup folder (CD). The reason of "not ready" is only in the log of the container.
 - First deployment: "not ready" is expected until the tables exist.
-- Server settings: `REGISTRATION_OPEN=false` (first admin with `src/cli/create-admin.js`) and `TRUST_PROXY_HOPS=1`.
+- Server settings: `REGISTRATION=after_admin` (everyone can register, after the owner made the admin with `src/cli/create-admin.js`) and `TRUST_PROXY_HOPS=1`.

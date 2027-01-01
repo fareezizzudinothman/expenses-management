@@ -41,15 +41,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
-            backend/package-lock.json
-            frontend/package-lock.json
+            apps/backend/package-lock.json
+            apps/frontend/package-lock.json
 
       # Installs exactly the packages in the two package-lock.json files. Their install scripts
       # do not run, because a harmful package would use those.
       - name: Install the packages
         run: |
-          npm ci --prefix backend --ignore-scripts --no-audit --no-fund
-          npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+          npm ci --prefix apps/backend --ignore-scripts --no-audit --no-fund
+          npm ci --prefix apps/frontend --ignore-scripts --no-audit --no-fund
 
       # Stops if a file with passwords, a backup or a key was added to Git by mistake.
       # e2e/test.db.env is not a secret: it is only for the throwaway database of the browser tests.
@@ -62,16 +62,16 @@ jobs:
       # Finds mistakes in the code (ESLint) and checks the layout (Prettier).
       - name: Check syntax and code style
         run: |
-          npm run lint --prefix backend
-          npm run lint --prefix frontend
+          npm run lint --prefix apps/backend
+          npm run lint --prefix apps/frontend
 
       # Checks that custom theme colours stay readable.
       - name: Test the theme colours
-        run: npm test --prefix frontend
+        run: npm test --prefix apps/frontend
 
       # Turns the React code into the pages that the browser gets.
       - name: Build the pages
-        run: npm run build --prefix frontend
+        run: npm run build --prefix apps/frontend
 
       # Finds mistakes in all shell scripts. SC1090 is only about the name of the settings file.
       - name: Check the shell scripts
@@ -88,8 +88,8 @@ jobs:
       # Stops if a package that the app uses has a known serious security problem.
       - name: Check packages for known vulnerabilities
         run: |
-          npm audit --prefix backend --omit=dev --audit-level=high
-          npm audit --prefix frontend --omit=dev --audit-level=high
+          npm audit --prefix apps/backend --omit=dev --audit-level=high
+          npm audit --prefix apps/frontend --omit=dev --audit-level=high
 
   # JOB 2: starts the real image with new, empty PostgreSQL 17 databases and uses it like a person would.
   # Everything here is temporary and disappears when the job ends. The scripts show logs after a failure.
@@ -123,7 +123,7 @@ jobs:
       # Rules and API, as a database user with few rights. Also compares create-tables.sql with
       # the numbered SQL files: a new and an old installation must get the same tables.
       - name: Test the API and the tables
-        run: backend/test.sh
+        run: apps/backend/test.sh
 
       # Clicks through every screen in a real browser: first account, saving, reading again.
       # The script makes its own temporary settings with a random secret.

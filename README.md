@@ -17,7 +17,7 @@ database/connection/   connection settings (db.env is private, db.env.example is
 database/script/       SQL patches, run by hand with apply.sh
 database/script/migration/   export tools for moving to another server
 database/migration/    backups made in Settings (private)
-backend/  frontend/    the app (one image: Dockerfile)
+apps/backend/  apps/frontend/   the app (one image: Dockerfile)
 ansible/  .github/     installation on the server, CI and CD
 e2e/                   browser tests
 ```
@@ -30,7 +30,8 @@ docker compose up -d --wait postgres
 database/script/apply.sh           # creates the schema and tables
 docker compose up -d --build
 ```
-Open http://localhost:1001 and create the first account: it becomes the **admin**, then registration closes. The admin adds other people in **Settings > Users**.
+Open http://localhost:1001 and create the first account: it becomes the **admin**. After that everyone can make their own account on the login page; each person sees only their own data.
+The admin can add, help and remove people in **Settings > Users**. To stop new registrations: `REGISTRATION=closed` in `.env`.
 
 ## Daily use
 - Start / stop: `docker compose up -d` / `docker compose down` (never add `-v`: it deletes the database)
@@ -56,7 +57,7 @@ Settings for GitHub are at the top of `.github/workflows/cd.yml`. On the web ser
 # once, after the first deployment (it stops with "not ready", because there are no tables yet)
 sudo bash database/scripts/create-database.sh
 sudo bash database/scripts/apply-sql.sh --new
-sudo docker exec -it expenses-management-app node src/cli/create-admin.js   # the first account, the admin
+sudo docker exec -it expenses-management-app node src/cli/create-admin.js   # the first account, the admin; only then others can register
 
 # for every new SQL file, BEFORE merging
 sudo bash database/scripts/apply-sql.sh database/scripts/NNN_name.sql
@@ -79,7 +80,7 @@ To move real data without dummy data, see [database/script/migration](database/s
 
 ## Tests
 ```bash
-backend/test.sh    # API, rules, receipts, backup (throwaway database)
+apps/backend/test.sh    # API, rules, receipts, backup (throwaway database)
 e2e/run.sh         # every screen in a real browser (throwaway copy of the app)
 ansible/test.sh    # the real installation, on a throwaway server in Docker
 ```

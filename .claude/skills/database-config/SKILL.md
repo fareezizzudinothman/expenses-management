@@ -8,7 +8,7 @@ description: Postgres connection settings (user, password, database name, schema
 - Never put the password in CLAUDE.md, README, skills, commits or chat. Generate one with `openssl rand -hex 16`.
 
 ## How the app uses them
-- `backend/src/db.js`: the pool connects with these values and sets `search_path` to `POSTGRES_SCHEMA` (name must match `^[a-z_][a-z0-9_]*$`). SQL uses plain table names.
+- `apps/backend/src/db.js`: the pool connects with these values and sets `search_path` to `POSTGRES_SCHEMA` (name must match `^[a-z_][a-z0-9_]*$`). SQL uses plain table names.
 - No automatic migrations: on a fresh install the user creates the schema and runs `database/script/NNN_*.sql` (or restores a schema dump) manually; see README "Getting started".
 - Backup button (`pg_dump --no-owner`) reads the same env. Restores are manual (psql), outside the app.
 - The postgres container only uses `POSTGRES_USER/PASSWORD/DB` when its data volume is first created. Changing `db.env` later does NOT rename anything: do it in SQL.

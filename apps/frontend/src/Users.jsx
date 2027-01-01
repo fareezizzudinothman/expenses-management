@@ -5,7 +5,7 @@ import Modal from './Modal';
 import Icon from './Icon';
 import { confirmBox } from './Feedback';
 
-// Admin card in Settings: nobody can register by themselves, so the admin adds people here.
+// Admin card in Settings: people can register on the login page; the admin can also add, help or remove them here.
 export default function Users({ flash }) {
   const { t, user, lang } = useApp();
   const [list, setList] = useState([]);

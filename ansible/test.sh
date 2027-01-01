@@ -83,6 +83,8 @@ PASSWORD="$(openssl rand -hex 16)"
 admin() { printf '%s\n' zz_admin "$PASSWORD" "$PASSWORD" | on docker exec -i expenses-management-app node src/cli/create-admin.js; }
 admin
 admin >/dev/null 2>&1 && die "a second admin was made"
+# Now everyone can register, but not as an admin.
+on curl -s -H "$HOST" --json '{"username":"zz_visitor","password":"secret1"}' "$A/api/auth/register" | grep -q '"is_admin":false' || die "registration"
 
 say "Second deployment: a new version, private files stay the same"
 sums() { in_deployment sha256sum database/connection/db.env /opt/webstack/infrastructure/nginx/conf.d/expenses-management.conf; }

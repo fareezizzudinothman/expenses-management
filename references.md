@@ -7,7 +7,7 @@
 |---|---|
 | Ports (host:container) | app `1001:4004`, and `3003:4004` (this machine only), Postgres `8001:5432` (this machine only) |
 | Database | PostgreSQL 17, user `iprexpenses`, database `pdb`, schema `expenses_01`; the password is only in `database/connection/db.env` |
-| Accounts | the first person registers and becomes admin (on the server: made with a command, registration is closed); after that only the admin adds users, in Settings |
+| Accounts | everyone can register on the login page; the very first account is the admin (on the server it is made with a command, before others can register) |
 | SQL patches | `database/script/NNN_name.sql`, run by hand with `database/script/apply.sh` |
 | Containers | one image: Express sends the React pages and the API. There is no nginx in this project |
 | Deployment (CD) | GitHub Actions -> GHCR -> Tailscale -> Ansible -> web server (`.claude/skills/deployment/SKILL.md`). There: schema `expenses_management`, user `iprexpenses_management` |
@@ -67,7 +67,7 @@ Core ideas:
 | Backend | Node 22, Express 4, express-async-errors, pg, bcryptjs, jsonwebtoken, sharp, zod, @anthropic-ai/sdk | CommonJS |
 | OCR | Tesseract (`eng` + `msa`) installed in the API image | Spawned as a child process |
 | Database | PostgreSQL 17 | All tables in schema `POSTGRES_SCHEMA` (default `expenses_01`), never `public` |
-| Web server | Express (`backend/src/web.js`) | Serves the built SPA. On the server the shared Nginx is in front |
+| Web server | Express (`apps/backend/src/web.js`) | Serves the built SPA. On the server the shared Nginx is in front |
 | Runtime | Docker + docker compose | 2 services: `app`, `postgres` |
 | Exchange rates | Frankfurter **v2**, `https://api.frankfurter.dev/v2/rates` (free, no key) | Cached in memory per date+pair |
 
@@ -112,28 +112,29 @@ These come from `CLAUDE.md`. Carry them over to the new app:
 ├── docker-compose.yml
 ├── Dockerfile                        builds the SPA and the API into one image
 ├── ansible/  .github/workflows/      installation on the server, CI and CD
-├── backend/                          tests in test/, run with test.sh
-│   ├── Dockerfile, package.json
-│   └── src/
-│       ├── index.js                  express app, route mounting, 10-min timer
-│       ├── db.js                     pg Pool with search_path
-│       ├── auth.js                   register/login/me/password, requireAuth, requireAdmin
-│       ├── seed.js                   default categories for a new user
-│       ├── rates.js                  Frankfurter v2 with cache
-│       ├── payments.js               payment method list + normaliser
-│       ├── recurring.js              monthly "not paid yet" generator + date helpers
-│       ├── receipts/  index.js, free.js, parse.js, claude.js, category.js
-│       └── routes/  transactions, recurring, categories, budgets, dashboard,
-│                    receipts, settings, backup, data (CSV)
-├── frontend/
-│   ├── index.html, vite.config.js, package.json, public/icon-192.png, icon-512.png
-│   └── src/
-│       ├── main.jsx, App.jsx, store.jsx, api.js, i18n.js, help.js, styles.css
-│       ├── currencies.js             currency list, payment list, date helpers, DATA_CHANGED event
-│       ├── receipt.js                photo → JPEG shrink, receipt blob cache
-│       ├── components: Modal, Avatar, Help, InstallButton, install.js, SidePanel,
-│       │               FixedStatus, PayControl, Installment, Receipt
-│       └── pages/  Auth, Dashboard, Transactions, Fixed, Budgets, Categories, Settings, Profile
+├── apps/
+│   ├── backend/                      tests in test/, run with test.sh
+│   │   ├── package.json
+│   │   └── src/
+│   │       ├── index.js                  express app, route mounting, 10-min timer
+│   │       ├── db.js                     pg Pool with search_path
+│   │       ├── auth.js                   register/login/me/password, requireAuth, requireAdmin
+│   │       ├── seed.js                   default categories for a new user
+│   │       ├── rates.js                  Frankfurter v2 with cache
+│   │       ├── payments.js               payment method list + normaliser
+│   │       ├── recurring.js              monthly "not paid yet" generator + date helpers
+│   │       ├── receipts/  index.js, free.js, parse.js, claude.js, category.js
+│   │       └── routes/  transactions, recurring, categories, budgets, dashboard,
+│   │                    receipts, settings, backup, data (CSV)
+│   └── frontend/
+│       ├── index.html, vite.config.js, package.json, public/icon-192.png, icon-512.png
+│       └── src/
+│           ├── main.jsx, App.jsx, store.jsx, api.js, i18n.js, help.js, styles.css
+│           ├── currencies.js             currency list, payment list, date helpers, DATA_CHANGED event
+│           ├── receipt.js                photo → JPEG shrink, receipt blob cache
+│           ├── components: Modal, Avatar, Help, InstallButton, install.js, SidePanel,
+│           │               FixedStatus, PayControl, Installment, Receipt
+│           └── pages/  Auth, Dashboard, Transactions, Fixed, Budgets, Categories, Settings, Profile
 ├── database/
 │   ├── connection/  db.env.example   (db.env gitignored)
 │   ├── script/      001_init.sql + rollback, apply.sh, migration/ (export scripts + remove_dummy.sql)
@@ -320,7 +321,7 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 - A category used by transactions or fixed items **can't be deleted** (FK error 23503 → `in_use`).
 
 ### Users
-- First registered user = admin, then registration closes; the admin adds everyone else (checked again in the DB on every admin request).
+- First registered user = admin; everyone after that is a normal user. The setting `REGISTRATION` can close it (admin rights are checked again in the DB on every admin request).
 - Username fixed; password at least 6 characters; JWT valid for 30 days.
 - Theme, language and accent are saved on the user and follow them to any device. The login page choice is kept on register.
 
@@ -337,7 +338,7 @@ Columns: `key VARCHAR(50) PRIMARY KEY`, `value TEXT`.
 ### Auth and account
 | # | Function | Where |
 |---|---|---|
-| A1 | Register the first account (username, password, confirm); closed afterwards. Keeps the language/theme picked on the login page | Auth page |
+| A1 | Register (username, password, confirm); the first account is the admin. Keeps the language/theme picked on the login page | Auth page |
 | A2 | Login | Auth page |
 | A3 | Auto-login from stored token (`/auth/me`), logout on 401 | store |
 | A4 | Logout | Sidebar bottom (desktop), Profile (phone) |
@@ -479,7 +480,7 @@ Base `/api`. JSON in and out. Auth is `Authorization: Bearer <jwt>` on everythin
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
 | GET | `/auth/setup` | | `{ open }`: true only while there are no users |
-| POST | `/auth/register` | `username, password, language?, theme_mode?, theme_accent?` | `{ token, user }`. First account only. Errors: `registration_closed` (403), `invalid_username`, `weak_password` |
+| POST | `/auth/register` | `username, password, language?, theme_mode?, theme_accent?` | `{ token, user }`. At most 10 new accounts per hour per IP. Errors: `registration_closed` (403), `too_many_accounts` (429), `username_taken` (409), `invalid_username`, `weak_password` |
 | POST | `/auth/login` | `username, password` | `{ token, user }`. Error: `invalid_credentials` |
 | GET | `/auth/me` | | `user` |
 | PUT | `/auth/me` | any of `language, theme_mode, theme_accent, custom_accent, custom_bg, base_currency, avatar` | `user`. Errors: `bad_image`, `base_currency_locked` (409), `theme_patch_needed` (409: run `002_custom_theme.sql`) |
@@ -918,7 +919,7 @@ Main terms:
 
 The theme is set with `data-theme` (`light`/`dark`) and `data-accent` on `<html>`.
 
-All values are in `frontend/src/styles.css` (tokens at the top). Main ones:
+All values are in `apps/frontend/src/styles.css` (tokens at the top). Main ones:
 
 ```css
 :root {
@@ -986,7 +987,7 @@ When the device asks for **reduced motion**, all of it is off (CSS, counting num
 
 **Image:** a first stage builds the SPA; then `node:22-alpine3.25` + `postgresql17-client` (match the server version; keep the Alpine version pinned, because each Alpine release only ships some client versions) + `tesseract-ocr`, `tesseract-ocr-data-eng`, `tesseract-ocr-data-msa`.
 
-**Pages (`backend/src/web.js`):** SPA fallback to `index.html`, 404 for missing `/assets/` files, security headers. The upload limit is 10 MB in Express and in the shared Nginx of the server.
+**Pages (`apps/backend/src/web.js`):** SPA fallback to `index.html`, 404 for missing `/assets/` files, security headers. The upload limit is 10 MB in Express and in the shared Nginx of the server.
 
 **`.env.example`**
 ```

@@ -4,7 +4,7 @@ description: Docker infrastructure of expenses-management (app and postgres on t
 ---
 
 - `docker-compose.yml` (this computer only): `app` = pages and API (1001:4004 and 127.0.0.1:3003:4004, runs as `APP_UID`), postgres 17 (127.0.0.1:8001:5432, volume `pgdata`). The server: see the `deployment` skill.
-- `backend/src/web.js` sends the built pages, the security headers and the cache rules (`/assets` one year, `sw.js` always checked, unknown addresses get `index.html`).
+- `apps/backend/src/web.js` sends the built pages, the security headers and the cache rules (`/assets` one year, `sw.js` always checked, unknown addresses get `index.html`).
 - Credentials: `database/connection/db.env` (gitignored) + `.env`. Only `*.example` are committed. DB user/name/schema/password changes: see the `database-config` skill.
 - SQL in `database/script/*.sql` is never run automatically (not mounted into any container). The user applies patches manually with `apply.sh`.
 - `database/migration` is mounted at `/app/migration` (backup dumps; the image includes `pg_dump`).

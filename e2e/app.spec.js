@@ -55,7 +55,7 @@ test.afterAll(async () => {
   await context.close();
 });
 
-test('first visit: create the admin, then registration is closed', async () => {
+test('first visit: create the admin', async () => {
   await page.goto('/');
   await expect(page.getByText('Create the first account')).toBeVisible();
   await page.getByLabel('Username').fill('zz_admin');
@@ -453,12 +453,12 @@ test('savings: target, put in, take out, form tab, dashboard, close', async () =
   await expect(card('Umrah')).toContainText('RM 400.00');
 });
 
-test('another user sees only their own data; nobody can register', async ({ browser, baseURL }) => {
+test('another user sees only their own data; everyone can register', async ({ browser, baseURL }) => {
   const c = await browser.newContext({ baseURL });
   const p = await c.newPage();
   watch(p);
   await p.goto('/');
-  await expect(p.getByText('Ask the admin')).toBeVisible();
+  await expect(p.getByText("Don't have an account?")).toBeVisible();
   await expect(p.getByLabel('Confirm password')).toHaveCount(0);
   await shot('login', p);
   await p.getByLabel('Username').fill('zz_siti');
@@ -472,6 +472,28 @@ test('another user sees only their own data; nobody can register', async ({ brow
   await expect(p.getByText('Admin only').first()).toBeVisible();
   await expect(p.locator('[data-testid=users]')).toHaveCount(0);
   await c.close();
+
+  // a new person makes their own account and is not an admin
+  const c2 = await browser.newContext({ baseURL });
+  const n = await c2.newPage();
+  watch(n);
+  await n.goto('/');
+  await n.getByRole('button', { name: 'Make an account' }).click();
+  await expect(n.getByText('Make your own account')).toBeVisible();
+  await shot('register', n);
+  await n.getByLabel('Username').fill('zz_siti');
+  await n.getByLabel('Password', { exact: true }).fill('secret1');
+  await n.getByLabel('Confirm password').fill('secret1');
+  await n.getByRole('button', { name: 'Register' }).click();
+  await expect(n.locator('.error')).toBeVisible(); // the name is taken
+  await n.getByLabel('Username').fill('zz_new');
+  await n.getByRole('button', { name: 'Register' }).click();
+  await expect(n.getByRole('heading', { name: 'Hello, zz_new' })).toBeVisible();
+  await expect(n.getByText('Add your first transaction')).toBeVisible();
+  await n.goto('/settings');
+  await expect(n.getByText('Admin only').first()).toBeVisible();
+  await expect(n.locator('[data-testid=users]')).toHaveCount(0);
+  await c2.close();
 });
 
 test('phone: bottom bar, camera scan, no sideways scrolling', async ({ browser, baseURL }) => {

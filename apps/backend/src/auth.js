@@ -105,27 +105,45 @@ const limiter = rateLimit({
   message: { error: 'too_many_attempts' },
 });
 
-// Registration is only for the first account (the admin). The admin adds everyone else in Settings.
-// REGISTRATION_OPEN=false closes it completely: on a public server a stranger could be first. There the owner
-// makes the admin with src/cli/create-admin.js.
-const registrationOpen = () => process.env.REGISTRATION_OPEN !== 'false';
+// Who can make an account on the login page (setting REGISTRATION):
+//   open         everyone; the very first account is the admin (default)
+//   after_admin  everyone, but only after the owner made the admin with src/cli/create-admin.js. For a public
+//                server: otherwise a stranger could be first and become the admin.
+//   closed       nobody; the admin adds people in Settings
+const hasUsers = async (db) => (await db.query('SELECT 1 FROM users LIMIT 1')).rowCount > 0;
+const mayRegister = (first) => {
+  const mode = process.env.REGISTRATION || 'open';
+  return mode === 'open' || (mode === 'after_admin' && !first);
+};
 router.get('/setup', async (_req, res) => {
-  res.json({ open: registrationOpen() && !(await pool.query('SELECT 1 FROM users LIMIT 1')).rowCount });
+  const first = !(await hasUsers(pool));
+  res.json({ open: mayRegister(first), first });
 });
 
-async function createFirstAdmin(body) {
+// allowed(first) decides if the account may be made; first = there are no accounts yet, so this one is the admin.
+async function createAccount(body, allowed) {
   const { username, password } = credentials(body);
   const hash = await hashPassword(password);
   return pool.inTransaction(async (c) => {
-    await c.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE'); // two first registrations at once: only one wins
-    if ((await c.query('SELECT 1 FROM users LIMIT 1')).rowCount) throw fail('registration_closed', 403);
-    return createUser(c, { username, hash, admin: true, prefs: body });
+    await c.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE'); // two first registrations at once: only one is the admin
+    const first = !(await hasUsers(c));
+    if (!allowed(first)) throw fail('registration_closed', 403);
+    return createUser(c, { username, hash, admin: first, prefs: body });
   });
 }
 
-router.post('/register', limiter, async (req, res) => {
-  if (!registrationOpen()) throw fail('registration_closed', 403);
-  const u = await createFirstAdmin(req.body);
+// So nobody can fill the database with accounts. Mistakes, such as a name that is taken, do not count.
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.REGISTER_LIMIT || 10),
+  skipFailedRequests: true,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { error: 'too_many_accounts' },
+});
+
+router.post('/register', limiter, registerLimiter, async (req, res) => {
+  const u = await createAccount(req.body, mayRegister);
   res.json({ token: sign(u), user: publicUser(u) });
 });
 
@@ -183,4 +201,4 @@ router.put('/password', limiter, requireAuth, async (req, res) => {
   res.json({ ok: true, token: sign(rows[0]) });
 });
 
-module.exports = { router, requireAuth, requireAdmin, credentials, hashPassword, createUser, createFirstAdmin };
+module.exports = { router, requireAuth, requireAdmin, credentials, hashPassword, createUser, createAccount };

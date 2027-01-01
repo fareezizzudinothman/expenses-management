@@ -1,11 +1,11 @@
-// Makes the first account (the admin) on a server where registration is closed. Works only while there are no accounts.
+// Makes the first account (the admin) on the server. Works only while there are no accounts.
 //   docker exec -it expenses-management-app node src/cli/create-admin.js
 // Without a terminal it reads three lines: username, password, password again.
 require('../config').checkConfig();
 const readline = require('readline');
 const { Writable } = require('stream');
 const pool = require('../db');
-const { createFirstAdmin } = require('../auth');
+const { createAccount } = require('../auth');
 
 const MESSAGES = {
   invalid_username: 'The username needs 3 to 30 characters: a-z, 0-9, _ . or -',
@@ -43,7 +43,7 @@ async function ask() {
 (async () => {
   const [username, password, again] = await ask();
   if (password !== again) throw new Error('The two passwords are not the same.');
-  const u = await createFirstAdmin({ username, password });
+  const u = await createAccount({ username, password }, (first) => first);
   console.log(`The admin "${u.username}" was made. You can log in now.`);
 })()
   .catch((e) => {

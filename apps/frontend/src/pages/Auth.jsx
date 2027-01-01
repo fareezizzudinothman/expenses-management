@@ -10,12 +10,21 @@ export default function Auth() {
   const [f, setF] = useState({ username: '', password: '', confirm: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  // Registration is open only while there are no users yet; the first one is the admin.
+  // open: people can make an account here. first: there are no accounts yet, so this one is the admin.
+  const [setup, setSetup] = useState({ open: false, first: false });
   useEffect(() => {
     api('/auth/setup')
-      .then((r) => setMode(r.open ? 'register' : 'login'))
+      .then((r) => {
+        setSetup(r);
+        if (r.open && r.first) setMode('register');
+      })
       .catch(() => {});
   }, []);
+  const swap = () => {
+    setMode(mode === 'login' ? 'register' : 'login');
+    setErr('');
+    setF({ ...f, password: '', confirm: '' });
+  };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e) {
@@ -39,7 +48,10 @@ export default function Auth() {
       login(r.token, r.user);
     } catch (e2) {
       setErr(e2.message);
-      if (e2.message === 'registration_closed') setMode('login');
+      if (e2.message === 'registration_closed') {
+        setSetup({ open: false, first: false });
+        setMode('login');
+      }
     } finally {
       setBusy(false);
     }
@@ -77,7 +89,7 @@ export default function Auth() {
       <form className="auth" onSubmit={submit}>
         <h1>{t('app')}</h1>
         <h2>{t(mode)}</h2>
-        {mode === 'register' && <p className="muted">{t('firstAccount')}</p>}
+        {mode === 'register' && <p className="muted">{t(setup.first ? 'firstAccount' : 'newAccount')}</p>}
         <label>
           {t('username')}
           <input value={f.username} onChange={set('username')} autoComplete="username" required />
@@ -102,7 +114,15 @@ export default function Auth() {
         <button className="btn primary" disabled={busy}>
           {t(mode)}
         </button>
-        {mode === 'login' && <p className="muted">{t('askAdmin')}</p>}
+        {setup.open && !setup.first && (
+          <p className="muted">
+            {t(mode === 'login' ? 'noAccount' : 'haveAccount')}{' '}
+            <button type="button" className="link-btn" onClick={swap}>
+              {t(mode === 'login' ? 'makeAccount' : 'login')}
+            </button>
+          </p>
+        )}
+        {!setup.open && <p className="muted">{t('askAdmin')}</p>}
       </form>
     </div>
   );

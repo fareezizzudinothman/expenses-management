@@ -1,5 +1,5 @@
 -- All tables in their newest form, for a new installation. On the server: sudo bash database/scripts/apply-sql.sh --new
--- It gives the same result as running every NNN_name.sql in order; backend/test.sh compares the two.
+-- It gives the same result as running every NNN_name.sql in order; apps/backend/test.sh compares the two.
 -- After each new NNN_name.sql: make the same change here and add its name to the list at the end.
 -- New columns go last in a table, as ALTER TABLE does. The script fills in :schema and makes it the search_path.
 BEGIN;

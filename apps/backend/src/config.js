@@ -14,7 +14,8 @@ const problems = (env) => {
   check('PORT', number(1, 65535), 'must be a port number');
   check('AUTH_LIMIT', number(1, 100000), 'must be a number from 1');
   check('TRUST_PROXY_HOPS', number(0, 5), 'must be a number from 0 to 5');
-  check('REGISTRATION_OPEN', (v) => ['', 'true', 'false'].includes(v), 'must be true or false');
+  check('REGISTER_LIMIT', number(1, 100000), 'must be a number from 1');
+  check('REGISTRATION', (v) => ['', 'open', 'after_admin', 'closed'].includes(v), 'must be open, after_admin or closed');
   check('RATES_URL', (v) => v === '' || /^https?:\/\//.test(v), 'must start with http:// or https://');
   check(
     'APP_TZ',
