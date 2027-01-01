@@ -1,0 +1,224 @@
+# CD = Continuous Delivery: puts a new version on the server.
+#
+# It starts by itself after CI has passed on main, so after a pull request was merged.
+# If CI fails, or for a pull request that is not merged yet, nothing here runs.
+#
+#   1. publish: builds the Docker image and stores it in GHCR, the image storage of GitHub.
+#   2. deploy:  connects to the Ansible server through Tailscale, downloads the ansible folder of
+#               this project to /opt there, and runs the playbook, which updates the web server.
+#               Then checks that the app works.
+#
+# Once on the Ansible server, so that this user may write there:
+#   sudo install -d -o ubuntu -g ubuntu /opt/expenses-management-deploy
+#
+# Settings on GitHub: Settings > Secrets and variables > Actions. The ones marked with * have the
+# same name and value as in the other projects of the homelab.
+#   Variable  DEPLOY_ENABLED           true turns deploying on. Without it, only step 1 runs.
+#   Variable  HOMELAB_PATH             folder with inventory.ini on the Ansible server.
+#                                      Without it: /opt/ansible-homelab
+#   Secret *  TS_OAUTH_CLIENT_ID       Tailscale OAuth client, with the scope auth_keys and tag:ci
+#   Secret *  TS_OAUTH_SECRET          its secret
+#   Secret *  ANSIBLE_SSH_PRIVATE_KEY  private SSH key for the Ansible server
+#   Secret *  ANSIBLE_VAULT_PASSWORD   opens the encrypted vault.yml that belongs to the inventory
+#   Secret    ANSIBLE_HOST             Tailscale address of the Ansible server
+#   Secret    ANSIBLE_KNOWN_HOSTS      output of: ssh-keyscan -t ed25519 <ANSIBLE_HOST>
+#   Secret    APP_URL                  address of the app, such as https://expenses.example.com
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# Nothing is allowed by default. Each job asks for what it needs.
+permissions: {}
+
+# Only one deployment at a time. A running one is never stopped halfway.
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+env:
+  # The version of the code that CI has tested.
+  VERSION: ${{ github.event.workflow_run.head_sha }}
+  IMAGE: ghcr.io/${{ github.repository }}
+  # The name of this version in GHCR and on the server, as in the other projects.
+  TAG: sha-${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  # JOB 1: builds the image and stores it in GHCR.
+  publish:
+    name: Build image and store it in GHCR
+    # Only after a successful CI, only for a merge into main, and never for code of a stranger.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # to download the code
+      packages: write # to store the image in GHCR
+    steps:
+      # Downloads exactly the version that CI has tested.
+      - name: Get the source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.VERSION }}
+          persist-credentials: false
+
+      # Builds the image with the newest security fixes of the system. It has two names:
+      # sha- with the number of the commit, to go back to this version, and "latest".
+      - name: Build the image
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.revision=$VERSION" \
+            --tag "$IMAGE:$TAG" --tag "$IMAGE:latest" .
+
+      # GITHUB_TOKEN is made by GitHub for this run and stops working afterwards.
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "${{ github.repository_owner }}" --password-stdin
+
+      # Uploads both names of the image.
+      - name: Store the image in GHCR
+        run: |
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
+
+  # JOB 2: lets Ansible install the new image on the web server.
+  deploy:
+    name: Deploy with Ansible
+    needs: publish # waits for job 1, and does not run if it failed
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # Where the files of this project go on the Ansible server.
+      FOLDER: /opt/expenses-management-deploy
+      PLAYBOOK: playbook-expenses-management-deploy.yaml
+      HOMELAB: ${{ vars.HOMELAB_PATH || '/opt/ansible-homelab' }}
+      # This file stays on the Ansible server. The repository is public, so everyone can read
+      # the logs on GitHub. The output of Ansible can contain names and addresses of servers.
+      LOG: expenses-management-deploy.log
+    steps:
+      # Stops early, with a clear message, if a secret was forgotten.
+      - name: Check that all secrets are set
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          ANSIBLE_HOST: ${{ secrets.ANSIBLE_HOST }}
+          ANSIBLE_SSH_PRIVATE_KEY: ${{ secrets.ANSIBLE_SSH_PRIVATE_KEY }}
+          ANSIBLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+          ANSIBLE_KNOWN_HOSTS: ${{ secrets.ANSIBLE_KNOWN_HOSTS }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          missing=0
+          for name in TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET ANSIBLE_HOST ANSIBLE_SSH_PRIVATE_KEY ANSIBLE_VAULT_PASSWORD ANSIBLE_KNOWN_HOSTS APP_URL; do
+            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set"; missing=1; fi
+          done
+          exit "$missing"
+
+      # Joins your private Tailscale network for a few minutes, as a device with the tag "ci".
+      # No port of your router needs to be open. The device removes itself at the end.
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.ANSIBLE_HOST }}
+          log-mode: quiet
+
+      # Puts the SSH key in place. known_hosts proves that it is really your server that answers.
+      # Later steps then only need: ssh ansible "command"
+      - name: Prepare SSH
+        env:
+          HOST: ${{ secrets.ANSIBLE_HOST }}
+          SSH_USER: ubuntu
+          KEY: ${{ secrets.ANSIBLE_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ANSIBLE_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/ansible_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host ansible
+            HostName $HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/ansible_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+          CONFIG
+
+      # Downloads the ansible folder from GitHub to /opt on the Ansible server, in exactly the
+      # version that CI has tested. Also database/script and the files of the main folder, because
+      # the playbook copies some scripts to the web server.
+      # The first time it makes the copy; later it only gets what changed.
+      - name: Download the playbooks to the Ansible server
+        run: |
+          # shellcheck disable=SC2087 # the values must be filled in here, not on the server
+          ssh ansible bash -s <<REMOTE || { echo "::error::The download failed. See ~/$LOG on the Ansible server."; exit 1; }
+          exec > ~/$LOG 2>&1
+          set -e
+          cd '$FOLDER'
+          test -d .git || git clone --filter=blob:none --no-checkout '${{ github.server_url }}/${{ github.repository }}.git' .
+          git sparse-checkout set ansible database/script
+          git fetch origin '$VERSION'
+          git checkout --force --detach '$VERSION'
+          REMOTE
+
+      # Installs the collection community.docker, which starts the containers. If the homelab has
+      # installed it already, that one is used and nothing is downloaded.
+      - name: Install the Ansible Galaxy packages
+        run: |
+          # shellcheck disable=SC2029 # the values must be filled in here, not on the server
+          ssh ansible "ansible-galaxy collection install -r '$FOLDER/ansible/playbooks/requirements.yml' >> ~/$LOG 2>&1" ||
+            { echo "::error::Ansible Galaxy failed. See ~/$LOG on the Ansible server."; exit 1; }
+
+      # Reads the playbook without changing anything. Finds mistakes before the deployment.
+      - name: Check the playbook
+        run: |
+          # shellcheck disable=SC2029 # the values must be filled in here, not on the server
+          ssh ansible "cd '$FOLDER/ansible/playbooks' && ANSIBLE_CONFIG='$HOMELAB/ansible.cfg' ansible-playbook -i '$HOMELAB/inventory.ini' '$PLAYBOOK' --syntax-check >> ~/$LOG 2>&1" ||
+            { echo "::error::The playbook has a mistake. See ~/$LOG on the Ansible server."; exit 1; }
+
+      # The real deployment. Ansible connects to the web server, makes the files that do not exist
+      # yet, downloads the image from GHCR, starts the container, and verifies that it is healthy.
+      # The password of the vault goes straight into Ansible and is never saved on the server.
+      #   app_image    ghcr.io/<owner>/expenses-management
+      #   app_version  sha- with the number of the commit, which is the tag of the image
+      #   app_url      the address of the app, only used when the files are made
+      - name: Run the playbook
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+        run: |
+          # shellcheck disable=SC2029 # the values must be filled in here, not on the server
+          printf '%s\n' "$VAULT_PASSWORD" | ssh ansible "cd '$FOLDER/ansible/playbooks' && ANSIBLE_CONFIG='$HOMELAB/ansible.cfg' ansible-playbook -i '$HOMELAB/inventory.ini' --vault-password-file /bin/cat '$PLAYBOOK' -e 'app_image=$IMAGE' -e 'app_version=$TAG' -e 'app_url=${APP_URL%/}' >> ~/$LOG 2>&1" ||
+            { echo "::error::The deployment failed. See ~/$LOG on the Ansible server."; exit 1; }
+
+      # Opens the app from the Ansible server. It must say that the app, the database and the
+      # backup folder work. Tries for about one minute, because the app needs a moment to start.
+      - name: Verify that the app works
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          # shellcheck disable=SC2029 # the values must be filled in here, not on the server
+          ssh ansible "curl --fail --silent --show-error --max-time 10 --retry 12 --retry-delay 5 --retry-all-errors --output /dev/null '${APP_URL%/}/api/health/ready' >> ~/$LOG 2>&1" ||
+            { echo "::error::The app is not ready. See ~/$LOG on the Ansible server."; exit 1; }
+          echo "Version $TAG is running."
+
+      # Removes the SSH key, also when a step before failed.
+      - name: Clean up
+        if: always()
+        run: rm -rf ~/.ssh/ansible_key ~/.ssh/config

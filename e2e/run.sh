@@ -5,8 +5,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=expenses-e2e WEB_PORT=1101 API_PORT=3103 DB_HOST_PORT=8101 DB_ENV=e2e/test.db.env
-OUT="${OUT:-$(mktemp -d)}"; export BACKUP_DIR="$OUT/backups"; mkdir -p "$BACKUP_DIR" "$OUT/shots"; chmod -R 777 "$OUT"
-cleanup() { [ -n "${KEEP:-}" ] || docker compose down -v --remove-orphans >/dev/null 2>&1; }
+OUT="${OUT:-$(mktemp -d)}"; export BACKUP_DIR="$OUT/backups" APP_ENV="$OUT/app.env"; mkdir -p "$BACKUP_DIR" "$OUT/shots"; chmod -R 777 "$OUT"
+echo "JWT_SECRET=$(openssl rand -hex 32)" > "$APP_ENV" # its own settings, so your .env is not used
+cleanup() {
+  [ $? = 0 ] || docker compose logs --tail 60 || true
+  [ -n "${KEEP:-}" ] || docker compose down -v --remove-orphans >/dev/null 2>&1
+}
 trap cleanup EXIT
 docker compose down -v >/dev/null 2>&1 || true
 docker compose up -d --wait postgres

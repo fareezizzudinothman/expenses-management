@@ -4,7 +4,7 @@ description: The "Modern wallet" look and the animations (colours, cards, line i
 ---
 
 ## Look
-- Everything is in `frontend/src/styles.css`: tokens first, then shell, blocks, dialogs, login, dashboard, history, checklist, side panel, entrances, smaller screens. Use the tokens, no new colours in components.
+- Everything is in `apps/frontend/src/styles.css`: tokens first, then shell, blocks, dialogs, login, dashboard, history, checklist, side panel, entrances, smaller screens. Use the tokens, no new colours in components.
 - `--hero-a` / `--hero-b` make the gradient of the balance card, logo, scan button and login panel. Text on it is always white. `--on-accent` is the text on `--accent` (white in light, near black in dark).
 - Category tiles: `<span className="cat-icon" style={{ '--tint': category_color }}>`; the API sends `category_color` with every transaction.
 - Icons: `<Icon n="edit" />` (`Icon.jsx`, lucide-react). Add new ones to the map there. An icon-only button needs an `aria-label` from `t()`.

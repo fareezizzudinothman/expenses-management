@@ -8,7 +8,7 @@ description: Savings goals (several per user, optional target and date) with mon
 - Money moves are transactions: `type` `saving` (in) or `withdraw` (out), `saving_id` set, `category_id` NULL, always paid. The database checks this (`transactions_saving_check`).
 - What is in a saving is always the sum of its moves (`amount_base`); it is not stored.
 
-## Rules (`backend/src/savings.js`)
+## Rules (`apps/backend/src/savings.js`)
 - Balance = income − expense − (put in − taken out). A move is never income or expense: every total, chart and budget filters on `type`. Because `category_id` can be NULL, lists use LEFT JOIN on categories and savings; `category_name/icon/color` then hold the saving's.
 - `guardSavings` wraps every insert, edit, delete and CSV import of moves: it locks the savings, refuses closed ones (`saving_closed`) and refuses a result below zero (`saving_short`).
 - Close only when empty (`saving_not_empty`). Delete only without moves (`saving_in_use`), so old months keep their totals. A fixed or variable bill cannot become a move.

@@ -1,0 +1,5 @@
+# What the playbook needs from Ansible Galaxy. A version that is already installed is used.
+# Docker itself is installed by playbook-webserver.yaml of the homelab, with geerlingguy.docker.
+collections:
+  - name: community.docker
+    version: '>=4.0.0'
