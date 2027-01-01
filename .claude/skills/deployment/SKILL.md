@@ -5,6 +5,8 @@ description: CI, CD and the installation on the homelab web server (GitHub Actio
 
 Way of a change: pull request -> CI -> the owner merges -> CI on `main` -> CD builds the image -> GHCR -> Ansible -> web server.
 
+The explanation for the owner, with every setting and known problem, is `PROJECT.md`. Keep it up to date.
+
 ## Files
 - `Dockerfile`, `.dockerignore` (blocks everything, then allows): one image with API and pages, user 1000.
 - `.github/workflows/ci.yml` (check, test) and `cd.yml` (publish, deploy). CD only runs from the default branch, which must be `main`; job deploy only if the variable `DEPLOY_ENABLED` is `true`.
