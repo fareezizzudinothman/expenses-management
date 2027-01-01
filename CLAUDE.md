@@ -22,6 +22,7 @@ Folders: `apps/backend`, `apps/frontend`; `docker-compose.yml`, `Dockerfile` and
 - The app is live. Merging into `main` starts CI, then CD, which updates the live app by itself (`DEPLOY_ENABLED=true`). Only the user merges; ask before every push; never connect to the servers or run Ansible on them.
 - The repository and its logs are public: never write the real address of the app, server addresses, keys or personal data in files, commits, pull requests or logs. Use `expenses.example.com`.
 - The playbook never changes an existing `db.env`, `compose.yaml` (except the image) or Nginx file. If one of those templates changes, tell the user what to change on the server by hand.
+- When the look of a screen or how to use it changes, update `README.md` and run `e2e/screenshots.sh` (pictures in `docs/images`, invented data only).
 - When CI, CD, the playbook, a setting or a server command changes, update `PROJECT.md` too.
 - Deployment: see `.claude/skills/deployment/SKILL.md`. A new SQL file also goes into `create-tables.sql`, `schema_patches` and `PATCHES` in `apps/backend/src/routes/health.js`, and must work with the version that runs now. The user runs it on the server before merging.
 - Multi-currency: each transaction stores its own currency.
